@@ -17,3 +17,4 @@ docs/kit/images
 
 # Ephemeral Move publication files (local/dev networks). Published.toml is kept.
 Pub.*.toml
+contracts/build
