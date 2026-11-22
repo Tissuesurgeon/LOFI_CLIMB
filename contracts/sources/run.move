@@ -1,4 +1,10 @@
-/// Runs, the daily limit, and mission claims. Climb and cash-out land in later sections.
+/// Runs, the daily limit, mission claims, and the climb step.
+///
+/// `climb` is a private entry function. A caller cannot wrap it and abort
+/// when the roll is a bad one. The generator is created inside the function
+/// and is never a parameter. In a programmable transaction, only
+/// TransferObjects or MergeCoins may follow the call. Every branch writes the
+/// same fields and emits one event, so a short gas budget cannot pick the outcome.
 module lofi_climb::run;
 
 use lofi_climb::config::{Self, GameConfig};
@@ -7,6 +13,7 @@ use lofi_climb::missions;
 use lofi_climb::profile::{Self, Profile};
 use sui::clock::Clock;
 use sui::object::{Self, ID, UID};
+use sui::random::{Self, Random};
 use sui::tx_context::TxContext;
 
 public struct Run has key, store {
@@ -55,6 +62,71 @@ public fun claim_mission(cfg: &GameConfig, p: &mut Profile, idx: u64, clock: &Cl
     events::mission_claimed(object::id(p), kind);
 }
 
+/// Pure step. `roll` and `gold_roll` are already drawn, so tests can pin every boundary.
+public(package) fun resolve_step(
+    risk_bps: u64,
+    points: u64,
+    roll: u64,
+    gold_roll: u64,
+    second_chance: bool,
+): (bool, bool, bool, u64) {
+    let avalanche = roll < risk_bps;
+    let saved = avalanche && second_chance;
+    let golden = !avalanche && gold_roll == 0;
+    let points_added = if (golden) points * 3 else if (avalanche) 0 else points;
+    (avalanche, saved, golden, points_added)
+}
+
+/// Private entry. Not public, so no other package can filter the abort.
+entry fun climb(cfg: &GameConfig, run: &mut Run, r: &Random, ctx: &mut TxContext) {
+    climb_internal(cfg, run, r, ctx);
+}
+
+#[test_only]
+public(package) fun climb_for_testing(cfg: &GameConfig, run: &mut Run, r: &Random, ctx: &mut TxContext) {
+    climb_internal(cfg, run, r, ctx);
+}
+
+fun climb_internal(cfg: &GameConfig, run: &mut Run, r: &Random, ctx: &mut TxContext) {
+    config::require_run_open(run.alive && run.ledge < config::max_ledge());
+    let mut g = random::new_generator(r, ctx);
+    // Both draws happen on every path, before any branch.
+    let roll = random::generate_u64_in_range(&mut g, 0, 9_999);
+    let gold = random::generate_u64_in_range(&mut g, 0, config::gold_one_in(cfg) - 1);
+    apply_step(cfg, run, roll, gold);
+}
+
+public(package) fun apply_step(cfg: &GameConfig, run: &mut Run, roll: u64, gold_roll: u64) {
+    let i = (run.ledge as u64);
+    let (avalanche, saved, golden, added) = resolve_step(
+        config::risk_at(cfg, i),
+        config::points_at(cfg, i),
+        roll,
+        gold_roll,
+        run.second_chance,
+    );
+    let mut ledge = run.ledge;
+    let mut altitude = run.altitude;
+    let mut alive = run.alive;
+    let mut chance = run.second_chance;
+    let mut hits = run.golden_hits;
+    if (avalanche && !saved) {
+        alive = false;
+    } else if (saved) {
+        chance = false;
+    } else {
+        ledge = ledge + 1;
+        altitude = altitude + added;
+        if (golden) hits = hits + 1;
+    };
+    run.ledge = ledge;
+    run.altitude = altitude;
+    run.alive = alive;
+    run.second_chance = chance;
+    run.golden_hits = hits;
+    events::climbed(object::id(run), run.ledge, run.altitude, !run.alive, saved, golden);
+}
+
 public(package) fun profile_id(run: &Run): ID { run.profile }
 public(package) fun season(run: &Run): u64 { run.season }
 public(package) fun ledge(run: &Run): u8 { run.ledge }
@@ -62,3 +134,32 @@ public(package) fun altitude(run: &Run): u64 { run.altitude }
 public(package) fun alive(run: &Run): bool { run.alive }
 public(package) fun golden_hits(run: &Run): u8 { run.golden_hits }
 public(package) fun second_chance(run: &Run): bool { run.second_chance }
+
+#[test_only]
+public(package) fun mint_for_testing(
+    profile: ID,
+    season: u64,
+    ledge: u8,
+    altitude: u64,
+    alive: bool,
+    golden_hits: u8,
+    second_chance: bool,
+    ctx: &mut TxContext,
+): Run {
+    Run {
+        id: object::new(ctx),
+        profile,
+        season,
+        ledge,
+        altitude,
+        alive,
+        golden_hits,
+        second_chance,
+    }
+}
+
+#[test_only]
+public(package) fun destroy_for_testing(run: Run) {
+    let Run { id, profile: _, season: _, ledge: _, altitude: _, alive: _, golden_hits: _, second_chance: _ } = run;
+    id.delete();
+}
