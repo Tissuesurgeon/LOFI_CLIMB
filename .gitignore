@@ -1,0 +1,19 @@
+node_modules
+.pnpm-store
+.wrangler
+.env*
+!.env.example
+deployments/*.local.json
+apps/*/dist
+dist
+coverage
+.DS_Store
+*.log
+.claude
+
+# Kit reference images. Two filenames look like saves from X and may be
+# official Lofi art. Un-ignore a file only if you have the rights to ship it.
+docs/kit/images
+
+# Ephemeral Move publication files (local/dev networks). Published.toml is kept.
+Pub.*.toml
