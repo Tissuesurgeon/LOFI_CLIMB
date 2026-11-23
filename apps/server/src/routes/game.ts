@@ -52,6 +52,32 @@ gameRoutes.get("/ghost/:code", async (c) => {
   return c.json({ code: row.code, ledge: row.ledge, steps: JSON.parse(row.steps_json) });
 });
 
+gameRoutes.post("/share/ghost", requirePlayer, async (c) => {
+  const player = c.get("player");
+  const body = await c.req.json<{ digest?: string; ledge?: number }>();
+  const code = body.digest?.slice(0, 8) || player.tgId;
+  await c.env.DB.prepare("INSERT INTO ghosts (address, ledge, steps_json, created_at, code) VALUES ('', ?, '[]', ?, ?)")
+    .bind(body.ledge ?? 0, Date.now(), code)
+    .run();
+  return c.json({ code });
+});
+
+gameRoutes.post("/referral/accept", requirePlayer, async (c) => {
+  const player = c.get("player");
+  const body = await c.req.json<{ code?: string }>();
+  const owner = await c.env.DB.prepare("SELECT telegram_id FROM referrals WHERE code = ?")
+    .bind(body.code ?? "")
+    .first<{ telegram_id: string }>();
+  if (!owner || owner.telegram_id === player.tgId) return c.json({ error: "that code is not yours to use" }, 400);
+  const inserted = await c.env.DB.prepare(
+    "INSERT INTO referral_accepts (telegram_id, code, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+  )
+    .bind(player.tgId, body.code, Date.now())
+    .run();
+  if ((inserted.meta.changes ?? 0) === 0) return c.json({ error: "already accepted" }, 409);
+  return c.json({ ok: true });
+});
+
 gameRoutes.post("/reminders/optin", requireTelegram, async (c) => {
   const player = c.get("player");
   if (!player.user?.allows_write_to_pm) return c.json({ error: "write access is off" }, 403);
