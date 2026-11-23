@@ -40,6 +40,13 @@ async function hmac(key: BufferSource, message: string): Promise<ArrayBuffer> {
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
+function sameText(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i += 1) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+
 function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -59,7 +66,7 @@ export async function assertFreshInitData(
     throw new Error("initData auth_date is stale");
   }
   const expected = await signInitData(botToken, parsed.dataCheckString);
-  if (expected !== parsed.hash) throw new Error("initData hash does not match");
+  if (!sameText(expected, parsed.hash)) throw new Error("initData hash does not match");
   return parsed.user;
 }
 
