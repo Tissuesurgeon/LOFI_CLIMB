@@ -10,6 +10,7 @@ coverage
 .DS_Store
 *.log
 .claude
+test-results
 
 # Kit reference images. Two filenames look like saves from X and may be
 # official Lofi art. Un-ignore a file only if you have the rights to ship it.
