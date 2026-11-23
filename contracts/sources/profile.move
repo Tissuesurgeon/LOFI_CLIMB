@@ -148,6 +148,15 @@ public(package) fun set_tier(p: &mut Profile, tier: u8, image_url: String) {
     p.image_url = image_url;
 }
 
+public fun claim_badge_upgrade(art: &BadgeArt, p: &mut Profile) {
+    let next = badge::tier_for(p.best_altitude);
+    config::require_upgrade(next > p.tier);
+    let url = badge::tier_url(art, next);
+    p.tier = next;
+    p.image_url = url;
+    events::badge_upgraded(object::id(p), next);
+}
+
 /// First run of a new UTC day. See the spec for the freeze rules.
 public(package) fun roll_day(p: &mut Profile, today: u64) {
     let s = &mut p.streak;

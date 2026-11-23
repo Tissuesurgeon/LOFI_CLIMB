@@ -9,6 +9,7 @@ module lofi_climb::run;
 
 use lofi_climb::config::{Self, GameConfig};
 use lofi_climb::events;
+use lofi_climb::leaderboard::{Self, Leaderboard};
 use lofi_climb::missions;
 use lofi_climb::profile::{Self, Profile};
 use sui::clock::Clock;
@@ -60,6 +61,40 @@ public fun claim_mission(cfg: &GameConfig, p: &mut Profile, idx: u64, clock: &Cl
     missions::set_claimed(m);
     profile::add_bonus_run(p, config::max_bonus_runs(cfg));
     events::mission_claimed(object::id(p), kind);
+}
+
+/// Settles a run. No randomness, so mission and badge claims may share its transaction.
+public fun cash_out(
+    cfg: &GameConfig,
+    run: Run,
+    p: &mut Profile,
+    lb: &mut Leaderboard,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    let today = clock.timestamp_ms() / config::day_ms();
+    if (today != profile::day(p)) profile::roll_day(p, today);
+    let Run { id, profile, season, ledge, altitude, alive, golden_hits, second_chance: _ } = run;
+    config::require_right_profile(profile == object::id(p));
+    id.delete();
+    let banked = if (alive) altitude else 0;
+    let near_best = profile::best_ledge(p) > 0 && ledge + 1 == profile::best_ledge(p);
+    if (banked > profile::best_altitude(p)) profile::set_best(p, banked, ledge);
+    // STRETCH: loot::mint_chest. No chests in the MVP.
+    profile::sync_season(p, config::season(cfg));
+    missions::record(
+        profile::missions_mut(p),
+        (ledge as u64),
+        ledge,
+        banked,
+        golden_hits,
+        near_best && banked > 0,
+    );
+    if (season == config::season(cfg)) {
+        profile::add_season_altitude(p, banked);
+        leaderboard::submit(lb, ctx.sender(), banked, ledge);
+    };
+    events::run_ended(profile, ledge, banked, !alive, near_best);
 }
 
 /// Pure step. `roll` and `gold_roll` are already drawn, so tests can pin every boundary.
