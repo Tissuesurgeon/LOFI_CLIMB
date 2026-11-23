@@ -1,9 +1,10 @@
 import { env } from "cloudflare:workers";
 import one from "../migrations/0001_init.sql?raw";
 import two from "../migrations/0002_wallet_link.sql?raw";
+import three from "../migrations/0003_scores.sql?raw";
 
 export async function applySchema() {
-  for (const sql of [one, two]) {
+  for (const sql of [one, two, three]) {
     const statements = sql
       .split(";")
       .map((statement) => statement.replace(/\s+/g, " ").trim())

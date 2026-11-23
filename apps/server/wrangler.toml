@@ -6,6 +6,8 @@ compatibility_date = "2026-11-22"
 NETWORK = "testnet"
 APP_HOST = "localhost"
 APP_URL = "http://localhost:5173"
+BOT_USERNAME = "lofi_climb_bot"
+MINI_APP_SHORT_NAME = "play"
 
 [[d1_databases]]
 binding = "DB"
