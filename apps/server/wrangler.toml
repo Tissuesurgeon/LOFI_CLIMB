@@ -4,6 +4,8 @@ compatibility_date = "2026-11-22"
 
 [vars]
 NETWORK = "testnet"
+APP_HOST = "localhost"
+APP_URL = "http://localhost:5173"
 
 [[d1_databases]]
 binding = "DB"

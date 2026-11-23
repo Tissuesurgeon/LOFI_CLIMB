@@ -54,6 +54,12 @@ importers:
 
   apps/server:
     dependencies:
+      '@lofi/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@mysten/sui':
+        specifier: ^3.0.1
+        version: 3.0.1(typescript@6.0.3)
       hono:
         specifier: ^4.13.20
         version: 4.13.20

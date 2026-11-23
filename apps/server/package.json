@@ -10,6 +10,8 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@lofi/sdk": "workspace:*",
+    "@mysten/sui": "^3.0.1",
     "hono": "^4.13.20"
   },
   "devDependencies": {

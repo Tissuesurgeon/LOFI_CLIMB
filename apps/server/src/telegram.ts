@@ -6,6 +6,7 @@ export interface TelegramUser {
   id: number;
   username?: string;
   first_name?: string;
+  startParam: string | null;
 }
 
 interface InitFields {
@@ -29,7 +30,9 @@ export function parseInitData(initData: string): InitFields {
     pairs.push(`${key}=${value}`);
   }
   pairs.sort();
-  return { hash, authDate, user: JSON.parse(userRaw) as TelegramUser, dataCheckString: pairs.join("\n") };
+  const user = JSON.parse(userRaw) as TelegramUser;
+  user.startParam = params.get("start_param");
+  return { hash, authDate, user, dataCheckString: pairs.join("\n") };
 }
 
 async function hmac(key: BufferSource, message: string): Promise<ArrayBuffer> {
