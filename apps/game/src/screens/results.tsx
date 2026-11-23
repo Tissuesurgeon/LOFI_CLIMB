@@ -8,8 +8,8 @@ export function ResultCashOut(props: { banked: number; best: number; upgraded: b
       <h1>{props.banked} m</h1>
       <p>{fresh ? t("newBest") : `+${props.banked} m on this run`}</p>
       {props.upgraded ? <p>Your badge can move up.</p> : null}
-      <button type="button">{t("climbAgain")}</button>
-      <button type="button">{t("shareClimb")}</button>
+      <button type="button" aria-label={t("climbAgain")}>{t("climbAgain")}</button>
+      <button type="button" aria-label={t("shareClimb")}>{t("shareClimb")}</button>
     </section>
   );
 }
