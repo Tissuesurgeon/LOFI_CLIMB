@@ -17,6 +17,7 @@
     "@mysten/sui": "^3.0.1",
     "prettier": "^3.6.2",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "@playwright/test": "^1.65.0"
   }
 }
