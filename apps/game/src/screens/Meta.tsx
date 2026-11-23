@@ -1,3 +1,4 @@
+import { OnChainProof } from "./OnChainProof.js";
 import { canClaim } from "./meta.js";
 
 export function Missions(props: { progress: number; target: number; bonusLeft: number; onClaim: () => void }) {
@@ -50,6 +51,7 @@ export function Settings() {
       <label>
         Motion <input type="checkbox" defaultChecked />
       </label>
+      <OnChainProof address="" packageId="" digests={[]} onOpen={() => undefined} />
     </section>
   );
 }
