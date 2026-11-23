@@ -4,7 +4,9 @@
 /// when the roll is a bad one. The generator is created inside the function
 /// and is never a parameter. In a programmable transaction, only
 /// TransferObjects or MergeCoins may follow the call. Every branch writes the
-/// same fields and emits one event, so a short gas budget cannot pick the outcome.
+/// same fields and emits one event. The step, the altitude delta and the golden
+/// hit are each `if` expressions with two single-value arms, so a short gas
+/// budget cannot pick the outcome.
 module lofi_climb::run;
 
 use lofi_climb::config::{Self, GameConfig};
@@ -140,25 +142,18 @@ public(package) fun apply_step(cfg: &GameConfig, run: &mut Run, roll: u64, gold_
         gold_roll,
         run.second_chance,
     );
-    let mut ledge = run.ledge;
-    let mut altitude = run.altitude;
-    let mut alive = run.alive;
-    let mut chance = run.second_chance;
-    let mut hits = run.golden_hits;
-    if (avalanche && !saved) {
-        alive = false;
-    } else if (saved) {
-        chance = false;
-    } else {
-        ledge = ledge + 1;
-        altitude = altitude + added;
-        if (golden) hits = hits + 1;
-    };
-    run.ledge = ledge;
-    run.altitude = altitude;
-    run.alive = alive;
-    run.second_chance = chance;
-    run.golden_hits = hits;
+    // Every path does the same assignments. Each `if` has two single-value arms,
+    // so a tight gas budget cannot keep the cheap outcome and abort the other.
+    let died = avalanche && !saved;
+    let advanced = !died && !saved;
+    let step: u8 = if (advanced) 1 else 0;
+    let added_now = if (advanced) added else 0;
+    let hit_now: u8 = if (golden) 1 else 0;
+    run.ledge = run.ledge + step;
+    run.altitude = run.altitude + added_now;
+    run.alive = run.alive && !died;
+    run.second_chance = run.second_chance && !saved;
+    run.golden_hits = run.golden_hits + hit_now;
     events::climbed(object::id(run), run.ledge, run.altitude, !run.alive, saved, golden);
 }
 

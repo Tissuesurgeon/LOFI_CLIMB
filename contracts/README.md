@@ -37,9 +37,10 @@ depend on each other in a loop.
 
 `climb` is a private `entry` function. Nothing in this package takes a
 `RandomGenerator` as a parameter; `climb` builds one with `random::new_generator`.
-Both draws (`0..9999` and `0..gold_one_in-1`) happen before any branch. Each branch
-then writes the same five fields and emits one `Climbed` event. No branch creates
-or deletes an object. A programmable transaction may only call `TransferObjects` or
+Both draws (`0..9999` and `0..gold_one_in-1`) happen before any branch. Every path
+then adds a step of 0 or 1, an altitude delta of 0 or the rolled points, and a
+golden hit of 0 or 1, writes the same five fields, and emits one `Climbed` event.
+No path creates or deletes an object. A programmable transaction may only call `TransferObjects` or
 `MergeCoins` after `climb`.
 
 `Climbed.avalanche` means the run died, not the raw roll. A save (second chance)

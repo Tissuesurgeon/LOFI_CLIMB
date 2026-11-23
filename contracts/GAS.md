@@ -9,9 +9,10 @@ test-scenario budget remainder, about `49_999_995_000_000` for every test. It do
 not isolate `climb`'s safe, golden and avalanche branches, so it is not a cost.
 
 Branch parity for this phase is by construction, in `run::apply_step`: both random
-draws happen before any branch, every path writes the same five fields, and every
-path emits one `Climbed` event. No path creates or deletes an object. The numbers
-below replace that argument once the package is on testnet.
+draws happen before any branch. Every path then adds a 0-or-1 step, a 0-or-`added`
+altitude delta and a 0-or-1 golden hit, writes the same five fields, and emits one
+`Climbed` event. No path creates or deletes an object. The numbers below replace
+that argument once the package is on testnet.
 
 ## How to measure on testnet
 
