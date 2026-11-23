@@ -19,6 +19,7 @@ docs/kit/images
 # Raw publish response. The public ids live in deployments/testnet.json.
 deployments/publish.testnet.json
 deployments/archive
+deployments/demo-keys.local.json
 
 # Ephemeral Move publication files (local/dev networks). Published.toml is kept.
 Pub.*.toml

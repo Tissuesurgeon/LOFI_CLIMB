@@ -22,6 +22,7 @@ gameRoutes.post("/run/report", requirePlayer, async (c) => {
       groupScope,
       ghostCode: body.ghostCode ?? null,
     });
+    if (c.env.DEMO_MODE === "true") console.log("demo digest", body.digest ?? "");
     return c.json(saved);
   } catch (error) {
     const status = error instanceof Error && "status" in error ? Number(error.status) : 500;

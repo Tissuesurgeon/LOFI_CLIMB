@@ -9,4 +9,5 @@ interface Env {
   BOT_USERNAME: string;
   MINI_APP_SHORT_NAME: string;
   PACKAGE_ID: string;
+  DEMO_MODE?: string;
 }
