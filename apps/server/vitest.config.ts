@@ -1,8 +1,16 @@
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  test: {
-    environment: "node",
-    include: ["src/**/*.test.ts"],
-  },
+  plugins: [
+    cloudflareTest({
+      wrangler: { configPath: "./wrangler.toml" },
+      miniflare: {
+        bindings: {
+          BOT_TOKEN: "123456:test-bot-token",
+          SESSION_SECRET: "test-session-secret",
+        },
+      },
+    }),
+  ],
 });
