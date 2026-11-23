@@ -123,5 +123,6 @@ public(package) fun run_ended_banked(e: &RunEnded): u64 { e.banked }
 public(package) fun run_ended_avalanche(e: &RunEnded): bool { e.avalanche }
 public(package) fun climbed_golden(e: &Climbed): bool { e.golden }
 public(package) fun climbed_avalanche(e: &Climbed): bool { e.avalanche }
+public(package) fun climbed_saved(e: &Climbed): bool { e.saved }
 public(package) fun climbed_ledge(e: &Climbed): u8 { e.ledge }
 public(package) fun season_rolled_season(e: &SeasonRolled): u64 { e.season }
