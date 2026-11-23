@@ -1,3 +1,17 @@
 {
-  "title": "Lofi's Climb"
+  "title": "Lofi's Climb",
+  "climbAgain": "Climb again",
+  "shareClimb": "Share climb",
+  "newBest": "New best!",
+  "nearMiss": "One ledge from your best.",
+  "outOfRuns": "Next runs arrive at 00:00 UTC.",
+  "remind": "Remind me daily",
+  "getTestnet": "Get more for the next run",
+  "howOdds": "How the odds work",
+  "sound": "Sound",
+  "haptics": "Haptics",
+  "motion": "Motion",
+  "offline": "You are offline. The climb waits here.",
+  "stale": "That step is out of date. Sending it again.",
+  "tutorial": "Climb one ledge at a time. Stop when you want."
 }
