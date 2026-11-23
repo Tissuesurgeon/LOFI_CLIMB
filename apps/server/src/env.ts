@@ -8,4 +8,5 @@ interface Env {
   BOT_WEBHOOK_SECRET: string;
   BOT_USERNAME: string;
   MINI_APP_SHORT_NAME: string;
+  PACKAGE_ID: string;
 }

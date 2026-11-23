@@ -6,6 +6,7 @@ export interface TelegramUser {
   id: number;
   username?: string;
   first_name?: string;
+  allows_write_to_pm?: boolean;
   startParam: string | null;
 }
 

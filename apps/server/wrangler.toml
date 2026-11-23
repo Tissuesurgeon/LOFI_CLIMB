@@ -8,6 +8,7 @@ APP_HOST = "localhost"
 APP_URL = "http://localhost:5173"
 BOT_USERNAME = "lofi_climb_bot"
 MINI_APP_SHORT_NAME = "play"
+PACKAGE_ID = "0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8"
 
 [[d1_databases]]
 binding = "DB"
