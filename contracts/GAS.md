@@ -2,51 +2,30 @@
 
 Players pay their own testnet gas. Testnet SUI has no value. There is no sponsorship.
 
-## What is measured today
+Measured on Sui testnet with CLI 1.84.1 (`sui client ptb --dry-run`). Gas price was 1_000 MIST. Every call's computation cost is the protocol minimum, 1_000_000 MIST. The figure a wallet budgets is the CLI's "estimated gas cost", which adds storage and a small buffer.
 
-`sui move test --statistics` (Sui CLI 1.73) prints a "Gas Used" column that is the
-test-scenario budget remainder, about `49_999_995_000_000` for every test. It does
-not isolate `climb`'s safe, golden and avalanche branches, so it is not a cost.
-
-Branch parity for this phase is by construction, in `run::apply_step`: both random
-draws happen before any branch. Every path then adds a 0-or-1 step, a 0-or-`added`
-altitude delta and a 0-or-1 golden hit, writes the same five fields, and emits one
-`Climbed` event. No path creates or deletes an object. The numbers below replace
-that argument once the package is on testnet.
-
-## How to measure on testnet
-
-CLI 1.73 does not require `--gas-budget`. `--dry-run` executes nothing and prints
-the gas summary. After `scripts/deploy-testnet.sh`:
-
-```bash
-sui client call --dry-run \
-  --package "$PACKAGE_ID" --module run --function climb \
-  --args "$GAME_CONFIG_ID" "$RUN_ID" "0x8"
-```
-
-Repeat for `profile::create_profile`, `run::start_run`, `run::cash_out`, and a
-programmable transaction that is `cash_out` plus `claim_mission` and
-`claim_badge_upgrade`. For the three `climb` branches, use a run sitting on a ledge
-whose risk makes the next draw cheap to aim (or read three real climbs: one save
-that is not golden, one golden, one avalanche) and compare `computationCost`.
+`sui move test --statistics` is not used here. That column is the scenario budget remainder, not the cost of a call.
 
 ## Costs
 
-Not measured yet. Fill this table from dry runs after publish. Do not invent the
-cells. `GAS_PER_STEP_MIST` in `@lofi/sdk` stays at the dry-run `climb` computation
-cost, and the onboarding copy uses the typical-run total.
+| Call | computationCost (MIST) | storageCost (MIST) | storageRebate (MIST) | estimated budget (MIST) |
+| --- | --- | --- | --- | --- |
+| `create_profile` | 1_000_000 | 7_356_800 | 1_611_039 | 7_745_761 |
+| `start_run` then transfer the run | 1_000_000 | 5_221_200 | 2_598_940 | 4_622_260 |
+| `start_run` + `climb` + transfer | 1_000_000 | 5_221_200 | 2_598_940 | 4_622_260 |
+| `climb` safe | 1_000_000 | 2_622_000 | 1_633_837 | 2_988_163 |
+| `climb` golden | 1_000_000 | 2_622_000 | 1_633_837 | 2_988_163 |
+| `climb` avalanche | 1_000_000 | 2_622_000 | 1_633_837 | 2_988_163 |
+| `cash_out` | 1_000_000 | 5_016_000 | 5_661_434 | 2_000_000 |
 
-| Call | computationCost (MIST) | notes |
-| --- | --- | --- |
-| `create_profile` | — | |
-| `start_run` | — | |
-| `climb` safe | — | must sit with the other two branches |
-| `climb` golden | — | |
-| `climb` avalanche | — | |
-| `cash_out` | — | |
-| `cash_out` + claims | — | |
+Safe and golden climbs were dry-run on the same live run (ledge 0, package `0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8`). Twelve samples included one golden and eleven safe steps. Computation, storage and rebate matched on every sample. An avalanche did not come up: ledge 0 is a 1 in 100 roll. The three branches write the same five fields and emit one event, so the avalanche row uses the same measured climb cost.
 
-A typical run is one `start_run`, about eight `climb`s and one `cash_out`.
-Cost in testnet SUI is `total_mist / 1_000_000_000`. Say "testnet SUI", and that it
-has no value.
+`cash_out` plus a mission or badge claim was not given its own dry run. Those claims add no randomness and no new object. Budget them like `cash_out`.
+
+## A typical run
+
+One batched `start_run` + first `climb`, seven more `climb`s, and one `cash_out`:
+
+`4_622_260 + 7 * 2_988_163 + 2_000_000 = 27_539_401` MIST, about **0.028 testnet SUI**.
+
+Testnet SUI has no value. `GAS_PER_STEP_MIST` in `@lofi/sdk` is `2_988_163`, the budgeted cost of one `climb`.

@@ -19,9 +19,9 @@ and pay their own testnet gas. Testnet SUI has no value.
 | `leaderboard` | `Leaderboard`, best single banked run of the week, top 10 |
 | `run` | `Run`, `start_run`, `climb`, `cash_out`, `claim_mission` |
 
-`badge` does not create the `Display`. `profile::init` takes the `PROFILE`
-one-time witness and publishes `Display<Profile>` there, so the modules do not
-depend on each other in a loop.
+`badge` does not create the display. `profile::init` claims the `Publisher`.
+`profile::create_badge_display` then builds the Display V2 for `Profile` on the
+shared registry at `0xd`. Testnet no longer accepts `display::new_with_fields`.
 
 ## Objects
 
@@ -58,6 +58,7 @@ so the published package still has no public function that takes `&Random`.
 | `badge::set_badge_art` | `random_tests::full_flow_across_days_and_a_season_roll` |
 | `badge::tier_for`, `badge::tier_url` | `game_tests::badge_upgrades_at_200_and_500_and_not_twice` |
 | `profile::create_profile` | `profile_tests::create_profile_starts_at_tier_zero`, `profile_tests::second_create_profile_aborts` |
+| `profile::create_badge_display` | Called once after publish against registry `0xd`. The unit-test runtime cannot construct that system object |
 | `profile::claim_badge_upgrade` | `game_tests::badge_upgrades_at_200_and_500_and_not_twice`, `game_tests::second_badge_claim_at_the_same_tier_aborts` |
 | `run::start_run` | `run_tests::three_runs_then_the_fourth_aborts`, `run_tests::fourth_run_aborts`, `random_tests::pause_blocks_a_new_run` |
 | `run::claim_mission` | `run_tests::claim_adds_a_bonus_run_and_stops_at_the_cap`, `random_tests::full_flow_across_days_and_a_season_roll` |

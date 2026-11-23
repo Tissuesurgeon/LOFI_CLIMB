@@ -15,6 +15,10 @@ coverage
 # official Lofi art. Un-ignore a file only if you have the rights to ship it.
 docs/kit/images
 
+# Raw publish response. The public ids live in deployments/testnet.json.
+deployments/publish.testnet.json
+deployments/archive
+
 # Ephemeral Move publication files (local/dev networks). Published.toml is kept.
 Pub.*.toml
 contracts/build

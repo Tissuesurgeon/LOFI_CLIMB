@@ -1,13 +1,14 @@
 /// The soulbound badge. One per address, recorded in the shared registry.
 module lofi_climb::profile;
 
+use std::internal;
 use std::string::{Self, String};
 use lofi_climb::badge::{Self, BadgeArt};
 use lofi_climb::config::{Self, GameConfig};
 use lofi_climb::events;
 use lofi_climb::missions::{Self, Mission};
 use sui::clock::Clock;
-use sui::display;
+use sui::display_registry::{Self, DisplayRegistry};
 use sui::object::{Self, ID, UID};
 use sui::package;
 use sui::table::{Self, Table};
@@ -55,26 +56,30 @@ public fun init_for_testing(ctx: &mut TxContext) {
 #[allow(lint(share_owned, self_transfer))]
 fun share_initial(otw: PROFILE, ctx: &mut TxContext) {
     let publisher = package::claim(otw, ctx);
-    let mut display = display::new_with_fields<Profile>(
-        &publisher,
-        vector[
-            string::utf8(b"name"),
-            string::utf8(b"image_url"),
-            string::utf8(b"description"),
-            string::utf8(b"tier"),
-        ],
-        vector[
-            string::utf8(b"Lofi's Climb badge"),
-            string::utf8(b"{image_url}"),
-            string::utf8(b"Best altitude {best_altitude} m"),
-            string::utf8(b"{tier}"),
-        ],
-        ctx,
-    );
-    display::update_version(&mut display);
-    transfer::public_share_object(display);
     transfer::public_transfer(publisher, ctx.sender());
     transfer::share_object(Registry { id: object::new(ctx), profiles: table::new(ctx) });
+}
+
+/// Display V2. `init` cannot take the shared registry, so this runs once after publish.
+/// The registry lives at `0xd`. A second call aborts because one display exists per type.
+public fun create_badge_display(registry: &mut DisplayRegistry, ctx: &mut TxContext) {
+    let (mut display, cap) = display_registry::new<Profile>(registry, internal::permit<Profile>(), ctx);
+    display_registry::set(&mut display, &cap, string::utf8(b"name"), string::utf8(b"Lofi's Climb badge"));
+    display_registry::set(
+        &mut display,
+        &cap,
+        string::utf8(b"image_url"),
+        string::utf8(b"{image_url}"),
+    );
+    display_registry::set(
+        &mut display,
+        &cap,
+        string::utf8(b"description"),
+        string::utf8(b"Best altitude {best_altitude} m"),
+    );
+    display_registry::set(&mut display, &cap, string::utf8(b"tier"), string::utf8(b"{tier}"));
+    display_registry::share(display);
+    transfer::public_transfer(cap, ctx.sender());
 }
 
 public fun create_profile(registry: &mut Registry, art: &BadgeArt, clock: &Clock, ctx: &mut TxContext) {
