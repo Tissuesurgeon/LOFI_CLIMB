@@ -69,6 +69,10 @@ importers:
         version: 4.166.0(vitest@4.1.12(vite@7.3.8(tsx@4.23.15)))
 
   packages/sdk:
+    dependencies:
+      '@mysten/sui':
+        specifier: ^3.0.1
+        version: 3.0.1(typescript@6.0.3)
     devDependencies:
       typescript:
         specifier: ~6.0.3

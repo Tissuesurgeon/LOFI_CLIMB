@@ -15,6 +15,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
+  "dependencies": {
+    "@mysten/sui": "^3.0.1"
+  },
   "devDependencies": {
     "typescript": "~6.0.3",
     "vitest": "^4.1.0"
