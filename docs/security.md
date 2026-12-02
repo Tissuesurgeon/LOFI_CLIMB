@@ -1,13 +1,13 @@
 # Security
 
-The server trusts a Telegram user only after the init data HMAC matches. A forged or expired init data gets 401. A repeated hash gets 401.
+Sign-in uses a wallet signature. The server builds the message, stores a single-use nonce for 10 minutes, and checks the signature before it issues an HMAC session. A wrong signer, an expired nonce, a reused nonce, or a tampered session gets 401. The address comes from the session only.
 
-The link message is built on the server, stored with a single-use nonce, and expires in 10 minutes. The signature must recover to the address being linked. One address belongs to one Telegram user. Replacing an address needs an explicit confirm.
+A player can set `referred_by` once, and never with their own code. Display names are short, unique, and checked against a small block list.
 
-A reported run is loaded from the chain. The transaction sender must be the linked address. The client does not get to send the altitude.
+A reported run is loaded from the chain. The transaction sender must be the signed-in address, and the package must be ours. The client does not get to send the altitude. Crew scores are written only for members.
 
 `climb` is not public. Tests call a test-only function. Abort paths after the draw do the same writes, so a caller cannot cheaply filter one outcome by gas.
 
-The game asks the player's own wallet to sign. It does not contain a sponsor key or a player key. Look-alike sites are outside this repo: the proof screen shows the package id so a player can compare it.
+CORS allows only the configured origins. Share previews escape stored names. Mutating routes are rate limited. The game asks the player's own wallet to sign. It does not contain a sponsor key or a player key.
 
 A testnet reset invalidates the published ids in `deployments/testnet.json`. Republish and run `scripts/sync-env.ts` after that. Do not point this build at any other network.
