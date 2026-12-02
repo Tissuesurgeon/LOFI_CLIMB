@@ -65,7 +65,7 @@ Node 22 and pnpm 11. `VITE_BURNER_WALLET=true` is for local development only.
 
 ## Testing
 
-`pnpm -r test` covers the SDK, the game, and the Worker. `pnpm exec tsx scripts/sim-odds.ts` checks the odds table. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
+`pnpm -r test` covers the sim, the SDK, the game, and the Worker. The sim tests re-simulate the golden vectors in `packages/sim/vectors/golden.json`. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
 
 ## Ethics
 

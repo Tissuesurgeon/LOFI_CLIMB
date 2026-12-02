@@ -71,3 +71,20 @@ Kept, unlike the guide suggested: `apps/game/src/chain/link.ts` was not Telegram
 Left on disk: `docs/kit/images/` was gitignored and never committed (11 images; the old `.gitignore` notes that two may be official Lofi art). It is outside the repo, and deleting it can't be undone, so it stays until you remove it yourself.
 
 Found, not caused by this step: `pnpm --filter game lint` fails on every TypeScript file because ESLint has no TypeScript parser, so the Device-boundary rule never ran. It was not part of `build`, `test` or CI. M8 replaces it with source-scanning tests.
+
+## M3: `packages/sim`
+
+`@lofi/sim` holds the parameter table, the xorshift64 RNG, the course generator, the step function, collisions and points, the LEB128 input log and the week helpers. It has no runtime dependencies (fast-check is a dev dependency, named by prompt 3). `@lofi/sdk` and the game depend on it.
+
+Design choices the Move port relies on:
+
+- **No negative numbers.** Vertical speed is a magnitude plus a `rising` flag, and every state field is a non-negative integer or a boolean, so `sim.move` holds the same state in `u64`.
+- **Integer only.** Division goes through `idiv` in `int.ts`. A test scans every source file and fails on any other `/`, on `Math.*` other than `min`, `max` and `floor`, and on float literals.
+- **One live obstacle and one live snowflake.** The gap rule keeps them at least 880 units apart, so collisions check one box per tick.
+- **Tick order.** Start a jump, move, apply gravity, then collide. That order gives the tap peak of 144 and the full-hold peak of 254.
+
+Three design values changed, because the rules-file values make some obstacles impossible to clear. The speed is now 22 to 28 units per tick instead of 10 to 16. Jump-over widths are capped by what a full jump clears with 5 ticks of margin. Boulders are 110 to 170 instead of a fixed 170. [rules-and-points.md](rules-and-points.md) has the numbers.
+
+Golden vectors: `scripts/gen-vectors.ts` has a bot (`scripts/lib/bot.ts`, tests only) play 40 seeds in all 6 weeks to short deaths, 500, 1,500, 3,000 and 6,000 points. That makes 240 vectors in `packages/sim/vectors/golden.json`, and a vitest re-simulates each one. Two thirds of the runs avoid near misses, so they are as long as a human's run for the same score (6,000 points takes up to 12,242 ticks). The other third takes frame-perfect near misses, which exercises the combo code. `scripts/vectors-to-move.ts` turns the file into `contracts/tests/vectors_tests.move`. That file is generated and committed together with `sim.move` in M4, because the old `lofi_climb` package cannot compile it.
+
+Removed: `scripts/sim-odds.ts`, `scripts/gen-odds-fixture.ts` and the CI step that ran the odds sim. CI now builds before it tests, because the game and server tests import the built `@lofi/sdk`.
