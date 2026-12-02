@@ -25,6 +25,8 @@
   "switchNetwork": "Switch to Testnet before you climb. testnet SUI has no value.",
   "addressChange": "This account is different. Switch back, or sign in with this account.",
   "openInSlush": "Open in Slush",
+  "createCrew": "Create a crew",
+  "leaveCrew": "Leave this crew",
   "installSlush": "Install the Slush extension",
   "signIn": "Sign in",
   "copied": "Link copied",
