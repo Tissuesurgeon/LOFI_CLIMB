@@ -1,3 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://fullnode.testnet.sui.io https://my.slush.app; frame-ancestors https://web.telegram.org
-  # VERIFY: Telegram also loads Mini Apps from https://webk.telegram.org, https://webz.telegram.org and the native clients. Add those origins before a public season.
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://fullnode.testnet.sui.io https://my.slush.app; frame-src https://my.slush.app
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  # VERIFY: the Slush web wallet may need more connect-src hosts. Do not add Cross-Origin-Opener-Policy: same-origin.
