@@ -1,0 +1,63 @@
+# Migration log: Lofi's Climb to Lofi's Jump
+
+The runner kit is in `docs/kit-runner/`. The steps follow `docs/kit-runner/migrate-existing-project.md` (M0 to M10).
+
+## M0: safety (Dec 2, 2026)
+
+- Branch `runner-redesign`, created from `5dc03e4` (`docs: add the browser build kit`).
+- Tag `climb-v1-final` on `5dc03e4`: the last committed state of the ledge-climb game.
+- The uncommitted free-play mode and icy UI from the climb game were saved as a stash (`climb free play + icy UI, superseded by the runner`, limited to `apps/game` and `pnpm-lock.yaml`). The runner replaces those screens, so nothing from it is carried over.
+- `deployments/testnet.climb-v1.json` keeps the ids of the retired `lofi_climb` package (`0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8`). That package stays on testnet and is not upgraded.
+
+### Baseline before any change
+
+Commands: `pnpm install`, `pnpm -r build`, `pnpm -r test`, `pnpm lint:wording`, `sui move test` (Sui CLI 1.84.1).
+
+| Check | Result |
+| --- | --- |
+| `pnpm install` | ok, lockfile up to date |
+| `pnpm -r build` | ok (sdk, game, server) |
+| `@lofi/sdk` tests | 8 passed (1 file) |
+| `game` tests | 17 passed (10 files) |
+| `server` tests | 8 passed on one run; on two other runs the first test in `src/index.test.ts` and `test/share.test.ts` hit the 20 s timeout while workerd started. A flake, not a functional failure. |
+| `pnpm lint:wording` | ok |
+| `sui move test` | 26 passed |
+
+The Playwright E2E was not part of the baseline.
+
+## M1: rules and art
+
+`.cursor/rules/lofi-jump.mdc` replaces `.cursor/rules/lofi-climb.mdc`. The kit images are in `docs/art/`, and `docs/art/runner-gameplay-mockup.jpg` is the canonical visual reference.
+
+### What changes between the two rule files
+
+| Topic | Lofi's Climb (old) | Lofi's Jump (new) |
+| --- | --- | --- |
+| Game | Push-your-luck climb up 15 ledges | Chrome-dino-style endless runner |
+| Where play happens | Every step is an on-chain `climb` with `&Random` | Runs play locally (even offline) in a deterministic integer sim; a Move module replays the input log to verify the points |
+| Randomness | `climb` draws on every step; one transaction per step | `start_ranked` only; the first ranked start of a week draws the week seed |
+| Score | Altitude in metres | Points: 1 per metre, clears (10, 15, 20), near misses (50 × combo up to 4), snowflakes (5, golden 50) |
+| Near miss | The run ended 1 ledge below your best | Clearance ≤ 12 units at any overlapping tick |
+| Limits | Runs per day: 3 base, max 6; reset 00:00 UTC | Ranked attempts per week: 15 base, +1 per claimed weekly mission, +2 for a streak ≥ 3, max 20; reset Monday 00:00 UTC |
+| Time unit | `day = ms / 86_400_000` | `week = (ms + 3 * 86_400_000) / 604_800_000` |
+| Streak | Daily, a freeze every 7th day, hold 2 | Weekly, a freeze every 4th week, hold 1 |
+| Season | 7 days | 4 weeks; season points are the sum of weekly scores; the top 10 get a cosmetic crown |
+| Badge tiers | Best altitude 200 m and 500 m | Lifetime best run points 3,000 and 10,000 |
+| Weekly score | none | Best verified ranked run + 500 if the week's objective was met |
+| Safe batching | `start_run` + first `climb`; every `climb` alone | `submit_run` + claims + `start_ranked` (last) is the one-approval Run again |
+| Verification | Randomness decides every step on chain | `submit_run` replays the log, asserts the claimed points and a real-time bound |
+| Gas | A fixed small cost per step | Replay cost must be measured; the cap is 5,000,000 computation units per transaction; options A to D |
+| Packages | `contracts`, `sdk`, `game`, `server` | adds `packages/sim` (`@lofi/sim`), integer-only, mirrored by `GameConfig` |
+| Practice | none (a free play mode was being added) | Unlimited, offline-capable, nothing on chain |
+| Visual spec | Free style | Exact layout, colours and fonts from the canonical mockup; tab title "Lofi's Jump" |
+| Mobile | Portrait-first layout | Same HUD scaled to the width, big Jump and Duck buttons |
+
+Kept from the old rules (they still apply through the prompts, the review template and the deployment guide):
+
+- Sui testnet only, players connect their own wallet (Slush first) and pay their own testnet gas, no sponsorship.
+- Wallet sign-in with a single-use nonce and an HMAC session; the address is the identity.
+- No secrets or keys in app code; the burner wallet only in dev builds.
+- CORS allow-list, rate limits on mutating routes, HTML escaping, a strict CSP, no `Cross-Origin-Opener-Policy: same-origin`, and a service worker that never caches `/api`.
+- The same banned-word list and "testnet SUI" wording.
+- Game code reaches browser features only through the `Device` interface.
+- Telegram stays dropped.

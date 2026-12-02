@@ -1,0 +1,79 @@
+---
+description: Lofi's Jump (endless runner) project rules. Sui testnet browser game, points, weekly leaderboard and weekly challenge, replay-verified on chain. Always apply.
+globs:
+alwaysApply: true
+---
+
+# Lofi's Jump: project rules
+
+You are building **Lofi's Jump**, a free Chrome-dino-style endless runner starring Lofi the Yeti. It is a responsive **browser game** (PWA, playable offline in practice mode) on **Sui testnet**. Score is **points**. There is a **weekly leaderboard** and a **weekly challenge**. Players connect their own wallet (Slush first) and pay their own testnet gas. The visual reference is `docs/art/runner-gameplay-mockup.jpg` (copied from the kit's `images/`). The spec Page "Lofi's Jump: game design spec" is the source of truth. If a prompt and this file disagree, ask before guessing.
+
+## Stack (do not swap without asking)
+- pnpm monorepo, Node LTS, TypeScript strict.
+  - `contracts/`: Move package `lofi_jump` (Move 2024).
+  - `packages/sim/`: `@lofi/sim`, the deterministic simulation (pure TS, integer-only). Used by the game, the server, tests and the Move test-vector generator.
+  - `packages/sdk/`: `@lofi/sdk`, tx builders, input-log codec, reads, event types.
+  - `apps/game/`: Vite + React (UI) + Phaser 3 (rendering only). PWA.
+  - `apps/server/`: Cloudflare Workers + Hono + D1 + Cron.
+- Chain: Sui testnet only, `@mysten/sui`, fullnode `https://fullnode.testnet.sui.io:443`.
+- Wallet: dApp Kit (`@mysten/dapp-kit-react` + `@mysten/dapp-kit-core`, `createDAppKit({ networks: ['testnet'] })`). Slush web wallet is built in; extension and Slush in-app browser via the Wallet Standard. Phones without a wallet: **Open in Slush** (`https://my.slush.app/browse/<game URL>`). Players pay their own gas. No sponsorship.
+- Sign-in: signed personal message over a single-use server nonce, HMAC session. Address = identity.
+- Telegram is dropped: never add Telegram, Mini App, bot or initData code.
+
+## Simulation rules (hard requirements)
+1. **Integer-only and deterministic.** No floats, no `Math.random`, no `Date`, no frame-rate dependence in `packages/sim`. Fixed 60 ticks per second. Rendering interpolates; it never feeds back into the sim.
+2. **One parameter table** (`packages/sim/src/params.ts`) mirrors `GameConfig` on chain. Changing a constant means changing both, regenerating golden vectors and re-running Move tests.
+3. **RNG:** xorshift64 (13, 7, 17) seeded from the Run seed (if 0, use a fixed non-zero constant). Only xor and shifts, so TS (`BigInt` masked to 64 bits) and Move agree. VERIFY Move shift semantics in a unit test.
+4. **Input log:** events are `(delta_ticks << 2 | action)` as LEB128 varints. Actions: 0 jump down, 1 jump up, 2 duck down, 3 duck up. Inputs apply at the start of their tick.
+5. The run ends at the first collision. Points are computed only by the sim. The Move verifier must produce identical points and counters for the same seed, modifier and log. Golden vectors and fuzz tests enforce it.
+6. Starting parameters (tunable, design values): 100 units = 1 m; Lofi hitbox 120 wide × 320 tall (180 ducking); v = min(10 + floor(x / 20_000), 16) units per tick; jumpV 32; gravity 4, 2 while jump held (max 10 ticks), 8 fast fall; minGap = v × 40 ticks, gap in [minGap, 2 × minGap).
+7. Obstacles: ice spikes (h 80–120, w 80–240), snow boulder (170 × 170, from 200 m), owls low (40–180 above trail, from 400 m), mid (200–330), high (340–470, from 600 m), crevasse (gap 120–240, from 300 m; dying if grounded over the gap), snowflakes (60–260 up; golden 1 in 25).
+
+## Points (verified by the replay)
+- Distance 1 point per metre. Clears: spikes or boulder 10, owl 15, crevasse 20. Near miss (clearance ≤ 12 units at any overlapping tick): 50 × combo, combo 1–4, reset by an ordinary clear. Snowflake 5, golden 50.
+- Weekly score = best verified ranked run of the week + 500 if the week's objective was met in any verified ranked run.
+
+## Weekly rules
+- `week = (clock_ms + 3 * 86_400_000) / 604_800_000` from Clock `0x6`: weeks start **Monday 00:00 UTC**.
+- Week seed drawn with `sui::random` by the first `start_ranked` of the week, stored in `WeeklyBoard` with a modifier and an objective derived from it.
+- Ranked attempts: 15 per week, +1 per claimed weekly mission (3), +2 if weekly streak ≥ 3. Max 20.
+- Weekly streak: consecutive weeks with ≥ 1 verified ranked run; a freeze every 4th week, hold 1.
+- Season = 4 weeks (`season = week / 4`). Season points = sum of weekly scores. Top 10 get a cosmetic crown.
+- Badge tiers on lifetime best run points: Snow Pup 0, Ice Climber 3,000, Summit Yeti 10,000 (design values).
+- Practice (random seeds or this week's course) is unlimited, offline-capable and earns nothing on chain.
+
+## Chain rules
+1. `&Random` only in a private `entry fun` (`start_ranked`). Create the `RandomGenerator` inside it. Draw on every path (no branch on a random outcome). Nothing but `TransferObjects`/`MergeCoins` may follow it in a PTB.
+2. `submit_run` takes the log and claimed points, replays, asserts equality, asserts real time `now - started_ms >= ticks * 1000 / 60 - 2000`, then credits. A Run from week N only updates week N's board if submitted during week N.
+3. Profile and Run are `key`-only (soulbound, not transferable). Gear is cosmetic only.
+4. Safe batching: `submit_run` + claims + `start_ranked` (last) in one PTB is the one-approval "Run again".
+5. Gas: computation is capped at 5,000,000 units per transaction (Sui docs). Measure replay cost; never assume. Use `verify_chunk` checkpoints if a run exceeds `max_ticks_per_tx`.
+6. No secrets or keys in app code. Test keys only in `.env.local` and fixtures. No mainnet, no prizes, no paid items.
+
+## Visual spec (reproduce `docs/art/runner-gameplay-mockup.jpg` faithfully)
+- Layout: a white **top bar** 40 px tall (like the mockup's browser toolbar) with a **Connect Slush** pill at the right (x 91–97.5%; white fill, 1 px grey border #C3C8CC, ink text, rounded). Below it the **game area** (16:9 on desktop, letterboxed in sky colour). All positions below are % of the game area.
+- Background: sky gradient #B7DFF9 (top) → #CCEDFE (horizon), soft clouds #E1F3FF, far peaks #DAF0FE / #C0E3FC, near peaks #87BBED / #A5CFF6 with white snow caps, falling snow (white dots, two depths).
+- Trail: snow cap #ADCFF1 / #B7E0FE over a faceted ice cliff #4D8BCE with cracks #266CB2 and #357AC1. Top edge runs from (0%, 84%) up to (80%, 68%): render the playfield tilted uphill by about 6°. Physics stays flat in the trail's frame.
+- Lofi: sprite box x 25–46%, y 38–76% (about 38% of the area's height), feet on the trail. White shaggy fur (shade #CAD7E5), blue face, hands and feet #5192D8 (shade #3366A2), dark face details #16243B, red knitted scarf #A93B35 (folds #7F120E) flying behind. Heavy-lidded eyes, wide blue lips, small horns. Ink outlines #0A1622.
+- Owl: white #F8F8F8 with grey shading #A1AAB2, ink outline, around x 69–81%, y 17–37% when shown in the mockup pose. Ice spikes: thin pale-blue spikes #C4E9FD / #7EA4CA with ink outline, clusters of up to 6.
+- HUD:
+  - Challenge emblem: round compass medallion, x 2–7.4%, y 4–14.6%.
+  - "WEEKLY CHALLENGE:" small ink caps at x 9%, y 3%. Week title (e.g. Blizzard Week) white with ink outline, y 4.9–8.1%.
+  - Progress bar x 9–21.5%, y 9.1–11.9%: pill, fill #58C7FE, track #2A6994, white rim, ink outline. Text "3/5 owls dodged" at y 13–15.3%, bold ink.
+  - Rank chip x 2–12.1%, y 20–27.4%: fill #4791CF, border #336D9F, highlight #B9D5EC, medal icon, two lines "Week 49" / "rank #17", white bold text.
+  - POINTS block right-aligned at 97.4%: label "POINTS" ink caps y 3.2–5.9%; number y 7.2–12.3%, zero-padded to 5 digits with a comma (04,820), white fill with thick ink outline; "BEST 12,340" ink caps y 13.8–16.3%.
+  - Weekly Leaderboard button x 85.8–97.5%, y 20.2–27.8%: fill #3C89CB, border #306DA4, top highlight #70A8D7, radius 6 px, white bold text.
+  - Floating "+50 near miss" (spell it correctly) centred over Lofi at y 32–35%, blue-grey #4A6577 with white outline, rises 6% and fades over 800 ms.
+  - Hint "Space to jump, Down to duck" centred at y 94–96.4%, small ink text, no background. On touch devices: "Tap to jump, swipe down to duck".
+- Type: Fredoka 700 for numbers and titles, Nunito 800 for labels (already used in the old project via @fontsource).
+- Style: bold cartoon, dark ink outlines, soft cel shading, bright and calm. No pixel art. The browser tab title is "Lofi's Jump" (the mockup's tab text is noise).
+- Animation: Lofi run cycle 6 frames at 12 fps (speeds up with v), jump up/down poses, duck run 4 frames, stumble then dazed sit on death; owl flap 4 frames; parallax clouds 0.1, far peaks 0.2, near peaks 0.4, trail 1.0; milestone every 100 m flashes the POINTS number white and plays a chime; day, dusk, night and blizzard tints every 700 m (visual only).
+- Mobile portrait: the same HUD scaled to the width, game area in the middle, big Jump and Duck buttons at the bottom in the Weekly Leaderboard button style.
+- Placeholder art must match this style. Use the images in `docs/art/` as the reference.
+
+## Wording
+- No gambling or finance words (bet, wager, gamble, jackpot, earn, invest, profit, buy, sell, trade, price, airdrop, mainnet, NFT). Always "testnet SUI" with no value. Wallet words are fine.
+
+## Conventions
+- Small pure functions with tests. `sui move test`, `vitest`, `tsc --noEmit`, `pnpm -r build` must pass. Conventional commits only when green.
+- Mark uncertainty with `// VERIFY:` and list it. Never invent API names. Docs: docs.sui.io, sdk.mystenlabs.com (dapp-kit, slush-wallet), developers.cloudflare.com, developer.mozilla.org.
