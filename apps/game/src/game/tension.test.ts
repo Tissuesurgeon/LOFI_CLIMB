@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ledgeAfter } from "./climbFlow.js";
 import { mockClimb } from "./mockClimb.js";
 import { hapticFor, tensionLevel } from "./tension.js";
 
@@ -13,6 +14,11 @@ describe("climb tension", () => {
     expect(hapticFor({ ledge: 4, golden: true, avalanche: false, nearMiss: false })).toEqual(["golden"]);
     expect(hapticFor({ ledge: 4, golden: false, avalanche: true, nearMiss: false })).toEqual(["avalanche"]);
     expect(hapticFor({ ledge: 4, golden: false, avalanche: false, nearMiss: true })).toEqual(["nearMiss"]);
+  });
+
+  it("moves only from a climbed event", () => {
+    expect(ledgeAfter(4, { kind: "rejected" })).toBe(4);
+    expect(ledgeAfter(4, { kind: "ok", ledge: 5, altitude: 20, golden: false, avalanche: false })).toBe(5);
   });
 
   it("uses the same odds in mock mode", () => {

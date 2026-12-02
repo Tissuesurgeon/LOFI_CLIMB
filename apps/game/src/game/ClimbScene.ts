@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { ledgeAfter, type ClimbOutcome } from "./climbFlow.js";
 import { tensionLevel } from "./tension.js";
 
 export class ClimbScene extends Phaser.Scene {
@@ -18,6 +19,12 @@ export class ClimbScene extends Phaser.Scene {
       this.add.text(250, y - 8, String(ledge), { color: "#F5FAFF", fontSize: "14px" });
     }
     this.add.text(24, 24, "Lofi", { color: "#F5FAFF", fontSize: "20px" });
+  }
+
+  apply(outcome: ClimbOutcome, best: number) {
+    const next = ledgeAfter(this.ledge, outcome);
+    if (outcome.kind === "ok") this.showLedge(next, best);
+    return next;
   }
 
   showLedge(ledge: number, best: number) {
