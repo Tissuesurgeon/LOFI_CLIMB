@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@lofi/sdk": "workspace:*",
+    "@lofi/sim": "workspace:*",
     "@mysten/dapp-kit-core": "^2.0.1",
     "@mysten/dapp-kit-react": "^3.0.1",
     "@mysten/sui": "^3.0.1",

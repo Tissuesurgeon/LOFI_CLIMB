@@ -17,10 +17,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r test
       - run: pnpm -r build
+      - run: pnpm -r test
       - run: pnpm lint:wording
-      - run: pnpm exec tsx scripts/sim-odds.ts
       - run: pnpm exec playwright test
       - name: Move tests
         run: |

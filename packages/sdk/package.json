@@ -17,6 +17,7 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@lofi/sim": "workspace:*",
     "@mysten/sui": "^3.0.1"
   },
   "devDependencies": {
