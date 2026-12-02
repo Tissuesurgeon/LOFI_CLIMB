@@ -21,6 +21,7 @@ const device = createBrowserDevice({
 void device;
 void ClimbScene;
 void assets;
+if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
 
 createRoot(root).render(
   <StrictMode>
