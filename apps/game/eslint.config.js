@@ -7,8 +7,8 @@ export default [
         {
           patterns: [
             {
-              group: ["**/platform/telegram", "**/platform/telegram.js"],
-              message: "Game and screen code uses the Platform interface.",
+              group: ["**/device/browser", "**/device/browser.js", "**/platform/telegram", "**/platform/telegram.js"],
+              message: "Game and screen code uses the Device interface.",
             },
           ],
         },

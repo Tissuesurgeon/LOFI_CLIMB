@@ -1,4 +1,4 @@
-import type { HapticKind } from "../platform/types.js";
+import type { HapticKind } from "../device/types.js";
 
 export function tensionLevel(ledge: number): 0 | 1 | 2 {
   if (ledge >= 11) return 2;

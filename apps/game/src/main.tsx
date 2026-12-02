@@ -5,15 +5,20 @@ import { dAppKit } from "./chain/dappkit.js";
 import { t } from "./i18n/index.js";
 import { assets } from "./assets/manifest.js";
 import { ClimbScene } from "./game/ClimbScene.js";
-import { pickPlatform } from "./platform/index.js";
+import { createBrowserDevice } from "./device/browser.js";
 import { ConnectWallet } from "./screens/ConnectWallet.js";
 import "./styles.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 
-const platform = pickPlatform();
-void platform.init();
+const device = createBrowserDevice({
+  navigator,
+  localStorage,
+  matchMedia: (query) => window.matchMedia(query),
+  open: (url, target, features) => window.open(url, target, features),
+});
+void device;
 void ClimbScene;
 void assets;
 
@@ -26,7 +31,7 @@ createRoot(root).render(
         code={null}
         onConnect={() => undefined}
         onOther={() => undefined}
-        onSlushApp={(url) => platform.openLink(url)}
+        onSlushApp={(url) => device.openExternal(url)}
       />
     </DAppKitProvider>
   </StrictMode>,
