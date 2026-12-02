@@ -9,8 +9,8 @@ function load(path: string) {
 }
 
 load(".env.local");
-if (!process.env.TEST_PLAYER_SECRET_KEY || !process.env.BOT_TOKEN) {
-  console.log("testnet-e2e skipped: set TEST_PLAYER_SECRET_KEY and BOT_TOKEN, fund the key at https://faucet.sui.io");
+if (!process.env.TEST_PLAYER_SECRET_KEY) {
+  console.log("testnet-e2e skipped: set TEST_PLAYER_SECRET_KEY, fund the key at https://faucet.sui.io");
   process.exit(0);
 }
-console.log("testnet-e2e: secrets are present. Run scripts/smoke-link.ts for the paid climb.");
+console.log("testnet-e2e: the test key is present. Run scripts/smoke-signin.ts for the sign-in check.");

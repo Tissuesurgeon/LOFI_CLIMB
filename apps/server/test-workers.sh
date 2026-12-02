@@ -9,7 +9,7 @@ if [[ "$(pwd)" == *"'"* ]]; then
   rsync -a --delete \
     --exclude .pnpm-store \
     --exclude .git \
-    --exclude docs/kit/images \
+    --exclude docs \
     "$(cd ../.. && pwd)/" "$dest/"
   cd "$dest/apps/server"
 fi

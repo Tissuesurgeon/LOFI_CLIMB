@@ -61,3 +61,13 @@ Kept from the old rules (they still apply through the prompts, the review templa
 - The same banned-word list and "testnet SUI" wording.
 - Game code reaches browser features only through the `Device` interface.
 - Telegram stays dropped.
+
+## M2: Telegram leftovers
+
+Removed: `docs/telegram.md`, `docs/manual-telegram-test.md`, the tracked files of `docs/kit/`, `docs/kit-browser/`, `docs/fallback.md` (it only described a Mini App fallback), `tests/e2e/initdata.spec.ts`, `scripts/set-webhook.ts`, `scripts/set-menu-button.ts`, `scripts/smoke-link.ts`, `apps/game/src/social/startParam.ts` and its test. Telegram mentions were removed from the ESLint config, the server README and env example, `deploy-all.sh`, `sync-env.ts`, `testnet-e2e.ts`, `docs/deploy.md` and `docs/browser-deployment-guide.md`.
+
+Kept, unlike the guide suggested: `apps/game/src/chain/link.ts` was not Telegram code. It holds the wallet sign-in, Open in Slush and session helpers, and `ConnectWallet.tsx` imports it. It is now `apps/game/src/chain/signin.ts`.
+
+Left on disk: `docs/kit/images/` was gitignored and never committed (11 images; the old `.gitignore` notes that two may be official Lofi art). It is outside the repo, and deleting it can't be undone, so it stays until you remove it yourself.
+
+Found, not caused by this step: `pnpm --filter game lint` fails on every TypeScript file because ESLint has no TypeScript parser, so the Device-boundary rule never ran. It was not part of `build`, `test` or CI. M8 replaces it with source-scanning tests.

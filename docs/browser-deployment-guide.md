@@ -1,6 +1,6 @@
 # Lofi's Climb: browser deployment guide (testnet)
 
-A step-by-step guide from "the code works locally" to "anyone can open the link on a phone or a laptop", plus the CLAY Hackathon III submission checklist. Lofi's Climb is a plain responsive browser game on **Sui testnet**. Players connect their own wallet and pay their own testnet gas. There's no Telegram, Mini App or bot (Telegram was dropped on Dec 2, 2026).
+A step-by-step guide from "the code works locally" to "anyone can open the link on a phone or a laptop", plus the CLAY Hackathon III submission checklist. Lofi's Climb is a plain responsive browser game on **Sui testnet**. Players connect their own wallet and pay their own testnet gas.
 
 Legend: ✅ confirmed in official docs · ⚠️ unverified, check it before you rely on it.
 

@@ -1,4 +1,4 @@
-import { slushBrowseUrl } from "../chain/link.js";
+import { slushBrowseUrl } from "../chain/signin.js";
 import { t } from "../i18n/index.js";
 
 export function ConnectWallet(props: { onConnect: () => void; onOther: () => void; onSlushApp: (url: string) => void; appUrl: string; query: string; showSlush: boolean }) {

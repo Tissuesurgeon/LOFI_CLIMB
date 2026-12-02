@@ -7,12 +7,10 @@ if ! command -v wrangler >/dev/null && ! command -v pnpm >/dev/null; then
   exit 0
 fi
 if ! pnpm exec wrangler whoami >/dev/null 2>&1; then
-  echo "deploy skipped: run wrangler login, then set the Worker secrets (BOT_TOKEN, SESSION_SECRET, BOT_WEBHOOK_SECRET)"
+  echo "deploy skipped: run wrangler login, then set the Worker secret SESSION_SECRET"
   exit 0
 fi
 pnpm --filter server exec wrangler d1 migrations apply DB --remote
 pnpm --filter server exec wrangler deploy
 pnpm --filter game build
 pnpm exec wrangler pages deploy apps/game/dist --project-name lofi-climb
-pnpm exec tsx scripts/set-webhook.ts
-pnpm exec tsx scripts/set-menu-button.ts

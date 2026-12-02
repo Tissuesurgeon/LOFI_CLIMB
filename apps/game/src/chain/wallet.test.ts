@@ -1,7 +1,7 @@
 import { Transaction } from "@mysten/sui/transactions";
 import { describe, expect, it } from "vitest";
 import { describe, expect, it } from "vitest";
-import { loadSession, saveSession, signIn, linkStatus, slushBrowseUrl, supportsTestnet, walletPath } from "./link.js";
+import { loadSession, saveSession, signIn, linkStatus, slushBrowseUrl, supportsTestnet, walletPath } from "./signin.js";
 import { minimumBalanceMist, needsTestnetSui } from "./state.js";
 import { sendClimb } from "./tx.js";
 

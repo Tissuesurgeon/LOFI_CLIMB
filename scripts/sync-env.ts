@@ -1,6 +1,6 @@
 /**
  * Writes the public deployment ids into the game's local env file and prints
- * the Worker commands. No bot token or session secret is written here.
+ * the Worker commands. The session secret is never written here.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -34,7 +34,7 @@ writeFileSync("apps/game/.env.local", gameEnv);
 console.log("Wrote apps/game/.env.local (gitignored).");
 console.log("");
 console.log("Worker vars. These ids are public. Paste each value when prompted.");
-console.log("BOT_TOKEN, BOT_WEBHOOK_SECRET and SESSION_SECRET stay out of this file.");
+console.log("SESSION_SECRET stays out of this file.");
 const vars: Record<string, string> = {
   PACKAGE_ID: dep.packageId,
   GAME_CONFIG_ID: dep.gameConfigId,
