@@ -1,34 +1,13 @@
 /**
- * Wording lint.
- *
- * en.json bans the gameplay list. wallet.en.json and proof.en.json ban the
- * everywhere list and must say "testnet SUI" whenever SUI appears.
- * String literals in game tsx are scanned too, except the wallet and proof screens.
+ * Wording lint. All UI copy lives in en.json. proof.* holds the proof screen.
+ * Banned words are the gambling and finance list. Wallet words are allowed.
+ * Any string that says SUI must include the phrase "testnet SUI".
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const GAMEPLAY = [
-  "token",
-  "coin",
-  "crypto",
-  "nft",
-  "wallet",
-  "airdrop",
-  "earn",
-  "blockchain",
-  "web3",
-  "sui",
-  "mint",
-  "trade",
-  "price",
-  "buy",
-];
-
-const EVERYWHERE = ["airdrop", "earn", "invest", "profit", "bet", "wager", "gamble", "jackpot", "mainnet", "price", "buy", "trade", "nft"];
-
-const SKIP_TSX = new Set(["OnChainProof.tsx", "ConnectWallet.tsx", "GetTestnetSui.tsx"]);
+const BANNED = ["bet", "wager", "gamble", "jackpot", "airdrop", "earn", "invest", "profit", "buy", "sell", "trade", "price", "mainnet", "nft"];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -43,41 +22,27 @@ function hits(values: string[], words: string[]): string[] {
   return values.filter((value) => pattern.test(value));
 }
 
-function readJson(path: string): string[] {
-  const values: string[] = [];
-  stringsIn(JSON.parse(readFileSync(path, "utf8")), values);
-  return values;
-}
-
 const failures: string[] = [];
 
-function check(label: string, values: string[], words: string[]) {
-  const found = hits(values, words);
+function check(label: string, values: string[]) {
+  const found = hits(values, BANNED);
   if (found.length > 0) failures.push(`${label}: ${found.join(" | ")}`);
-}
-
-function requirePhrase(label: string, values: string[]) {
   for (const value of values) {
     if (/\bSUI\b/.test(value) && !value.includes("testnet SUI")) failures.push(`${label} says SUI without "testnet SUI": ${value}`);
   }
 }
 
-const en = readJson(resolve(root, "apps/game/src/i18n/en.json"));
-const wallet = readJson(resolve(root, "apps/game/src/i18n/wallet.en.json"));
-const proof = readJson(resolve(root, "apps/game/src/i18n/proof.en.json"));
-check("en.json", en, GAMEPLAY);
-check("wallet.en.json", wallet, EVERYWHERE);
-check("proof.en.json", proof, EVERYWHERE);
-requirePhrase("wallet.en.json", wallet);
-requirePhrase("proof.en.json", proof);
+const enValues: string[] = [];
+stringsIn(JSON.parse(readFileSync(resolve(root, "apps/game/src/i18n/en.json"), "utf8")), enValues);
+check("en.json", enValues);
 
 function walk(dir: string) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) walk(path);
-    else if (name.endsWith(".tsx") && !SKIP_TSX.has(name)) {
+    else if (name.endsWith(".tsx")) {
       const literals = readFileSync(path, "utf8").match(/["'`][^"'`\n]{0,200}["'`]/g) ?? [];
-      check(path, literals, GAMEPLAY);
+      check(path, literals);
     }
   }
 }

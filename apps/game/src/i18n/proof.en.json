@@ -1,9 +1,0 @@
-{
-  "title": "On-chain proof",
-  "network": "Sui testnet",
-  "balanceLabel": "testnet SUI balance. It has no value.",
-  "fair": "Each step uses on-chain randomness. The odds live in the game config.",
-  "custody": "Your wallet holds your keys and pays a small testnet gas fee for each step. Lofi's Climb never sees your keys.",
-  "disconnect": "Disconnect",
-  "linkOther": "Link another account"
-}

@@ -1,20 +1,20 @@
-import wallet from "../i18n/wallet.en.json";
 import { slushBrowseUrl } from "../chain/link.js";
+import { t } from "../i18n/index.js";
 
 export function ConnectWallet(props: { onConnect: () => void; onOther: () => void; onSlushApp: (url: string) => void; appUrl: string; code: string | null }) {
   return (
     <section>
-      <h1>{wallet.connectTitle}</h1>
-      <p>{wallet.connectBody}</p>
+      <h1>{t("connectTitle")}</h1>
+      <p>{t("connectBody")}</p>
       <button type="button" onClick={props.onConnect}>
-        {wallet.connectSlush}
+        {t("connectSlush")}
       </button>
       <button type="button" onClick={props.onOther}>
-        {wallet.otherWallets}
+        {t("otherWallets")}
       </button>
       {props.code ? (
         <button type="button" onClick={() => props.onSlushApp(slushBrowseUrl(props.appUrl, props.code ?? ""))}>
-          {wallet.playInSlush}
+          {t("openInSlush")}
         </button>
       ) : null}
     </section>
