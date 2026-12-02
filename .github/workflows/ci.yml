@@ -20,6 +20,8 @@ jobs:
       - run: pnpm -r test
       - run: pnpm -r build
       - run: pnpm lint:wording
+      - run: pnpm exec tsx scripts/sim-odds.ts
+      - run: pnpm exec playwright test
       - name: Move tests
         run: |
           # VERIFY: install the Sui CLI that matches testnet before relying on this step.
