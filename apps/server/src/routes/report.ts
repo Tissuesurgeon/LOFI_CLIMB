@@ -9,7 +9,9 @@ const cache = new Map<string, { at: number; body: unknown }>();
 
 reportRoutes.post("/run/report", requireSession, async (c) => {
   const address = c.get("address");
-  const body = await c.req.json<{ digest?: string; crewCode?: string; ghostCode?: string }>().catch(() => ({ digest: undefined }));
+  const body = await c.req.json<{ digest?: string; crewCode?: string; ghostCode?: string }>().catch(
+    (): { digest?: string; crewCode?: string; ghostCode?: string } => ({}),
+  );
   const loaded = await chain.load(body.digest ?? "");
   if (!loaded) return c.json({ error: "transaction not found" }, 404);
   try {
