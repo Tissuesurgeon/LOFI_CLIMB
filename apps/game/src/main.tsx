@@ -28,7 +28,8 @@ createRoot(root).render(
       <h1>{t("title")}</h1>
       <ConnectWallet
         appUrl={window.location.origin}
-        code={null}
+        query=""
+        showSlush={false}
         onConnect={() => undefined}
         onOther={() => undefined}
         onSlushApp={(url) => device.openExternal(url)}

@@ -1,28 +1,26 @@
 # Wallet spike
 
-The player connects their own Slush account and pays their own testnet gas. testnet SUI has no value. Fill this in on a real phone and desktop before treating a route as the default. Nothing below is a measured result.
+The player connects their own wallet and pays their own testnet gas. testnet SUI has no value. Fill a row on a real device before treating that path as proven. Nothing below is a measured result.
 
-Default until a row says route A failed: route A, the player's own Slush account inside the game, on testnet.
+Default until a row says the in-page wallet failed: connect in the page. A failed popup uses Open in Slush.
 
 ## Checklist
 
-| Surface | Client version | Connect | Sign the link message | Sign a climb | Route if A fails |
+| Surface | Browser and wallet | Connect | Sign in | Climb | If the popup fails |
 | --- | --- | --- | --- | --- | --- |
-| Telegram iOS | | | | | B if A fails |
-| Telegram Android | | | | | B if A fails |
-| Telegram Desktop | | | | | C, open the `/l/<code>` link |
-| Telegram Web | | | | | C |
-| Slush iOS in-app browser | | | | | B |
-| Slush Android in-app browser | | | | | B |
-
-Route A is the connect screen inside Telegram. Route B opens `https://my.slush.app/browse/<APP_URL>/l/<code>`. Route C opens that same `/l/<code>` link in a desktop browser.
+| Desktop Chrome, Slush extension | | | | | |
+| Desktop Chrome, Slush web wallet | | | | | Open in Slush |
+| Desktop Safari, Slush web wallet | | | | | Open in Slush |
+| iOS Safari, no extension | | | | | Open in Slush |
+| Android Chrome, no extension | | | | | Open in Slush |
+| Slush app, Open in Slush, installed | | | | | |
+| Slush app missing, Open in Slush | | | | | |
+| Installed home-screen window | | | | | Open in Slush |
 
 ## What to watch
 
-- `window.open` returns null, the popup closes at once, or nothing answers within 60 seconds. That is a failed route A.
-- Slush has no documented auto-approve for this game. Do not turn one on, and do not depend on one. If a wallet offers a trusted-app setting, write the name here and leave it off.
-
-## Notes
+- `window.open` returns null, the popup closes at once, or nothing answers within 60 seconds.
+- Slush has no documented auto-approve for this game. Do not depend on one. If a wallet offers a trusted-app setting, write its name here and leave it off.
 
 Date:
 
