@@ -1,6 +1,6 @@
-# Lofi's Jump: browser deployment guide (testnet)
+# Lofi's Climb: browser deployment guide (testnet)
 
-A step-by-step guide from "the code works locally" to "anyone can open the link on a phone or a laptop", plus the CLAY Hackathon III submission checklist. Lofi's Jump is a Chrome-dino-style endless runner on **Sui testnet**, scored in points with a weekly leaderboard and a weekly challenge. Practice works offline with no wallet. Ranked runs need two wallet approvals (start and save); players pay their own testnet gas.
+A step-by-step guide from "the code works locally" to "anyone can open the link on a phone or a laptop", plus the CLAY Hackathon III submission checklist. Lofi's Climb is a Chrome-dino-style endless runner on **Sui testnet**, scored in points with a weekly leaderboard and a weekly challenge. Practice works offline with no wallet. Ranked runs need two wallet approvals (start and save); players pay their own testnet gas.
 
 Legend: ✅ confirmed in official docs · ⚠️ unverified, check it before you rely on it.
 
@@ -154,7 +154,7 @@ If the faucet is slow or rate limited, a friend can send some testnet SUI.
 
 Prepare these (⚠️ check the hackathon page for the current required fields and the deadline):
 
-- [ ] **Project title:** Lofi's Jump
+- [ ] **Project title:** Lofi's Climb
 - [ ] **Description:** a short pitch (free Chrome-dino-style endless runner with Lofi, points, a weekly challenge and weekly leaderboard, runs replay-verified on Sui testnet, practice offline, bring your own wallet, no wagering)
 - [ ] **Logo, 1:1:** `public/logo-1024.png` (1024×1024). Only use official Lofi art with written permission
 - [ ] **Public GitHub repo** URL, with the README for judges (prompt 25)

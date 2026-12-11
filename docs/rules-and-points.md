@@ -7,7 +7,7 @@ Every number here lives in one table, [packages/sim/src/params.ts](../packages/s
 - Lofi runs right at `v = min(22 + floor(x / 20,000), 28)` units per tick: 13.2 m/s at the start, 16.8 m/s from 1.2 km.
 - **Jump** (Space, tap): a tap peaks at 144 units (1.44 m), a full hold at 254. Holding jump lowers gravity from 4 to 2 for up to 10 rising ticks. A full jump lasts 24 ticks (0.4 s).
 - **Duck** (Down, swipe down): on the trail Lofi's box shrinks from 320 to 180 units tall. In the air, Down is a fast fall (gravity 8).
-- A jump press less than 3 ticks after the previous accepted press is ignored. A press in the air does not jump: there is no double jump and no buffered jump.
+- A jump press less than 3 ticks after the previous accepted press is ignored. A press in the air does not jump: there is no double jump and no buffered jump. (The game client keeps a press made in the last 10 ticks before landing and sends it on the landing tick. The sim, and the input log, only ever see a press on the ground.)
 - Inputs that change nothing (a release of a key that is not held, a second press while held) are ignored the same way in TypeScript and Move.
 - The run ends at the first touch of an obstacle's box, or when Lofi's centre is over a crevasse while he is on the trail. A run is capped at 108,000 ticks (30 minutes).
 

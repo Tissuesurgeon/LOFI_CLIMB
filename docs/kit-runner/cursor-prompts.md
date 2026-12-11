@@ -1,8 +1,8 @@
-# Lofi's Jump: Cursor Agent prompts (build order)
+# Lofi's Climb: Cursor Agent prompts (build order)
 
 Paste these one at a time into **Cursor Agent mode** from the repo root, with `.cursor/rules/lofi-jump.mdc` in place and the kit's `images/` copied to `docs/art/`. Wait for each prompt to finish green before the next. If something fails, use the **Fix-it template**. Run the **Review template** after prompts 6, 9, 15 and 25.
 
-The canonical look is `docs/art/runner-gameplay-mockup.jpg`. Every visual prompt must match it (see the Visual spec in the rules file).
+The canonical look is `docs/art/climb-gameplay-mockup.jpg`. Every visual prompt must match it (see the Visual spec in the rules file).
 
 Legend: 🧮 sim · 🧱 contracts · 📦 SDK · 🖥 server · 🎮 game · 🎨 art · 🚀 deploy · 🧪 test
 
@@ -17,10 +17,10 @@ Create:
 - package.json (private, packageManager pnpm, scripts build/test/typecheck/lint/lint:wording/format), pnpm-workspace.yaml (apps/*, packages/*), .nvmrc, .gitignore (node_modules, .wrangler, .env*, !.env.example, deployments/*.local.json, dist), .editorconfig, .prettierrc, tsconfig.base.json (strict, ES2022, moduleResolution bundler).
 - contracts/ (Move package lofi_jump placeholder with README).
 - packages/sim (@lofi/sim, no dependencies, vitest) and packages/sdk (@lofi/sdk, depends on @lofi/sim and @mysten/sui), each with one passing test.
-- apps/game (Vite + React + TS, phaser dependency, renders "Lofi's Jump"; i18n/en.json).
+- apps/game (Vite + React + TS, phaser dependency, renders "Lofi's Climb"; i18n/en.json).
 - apps/server (Workers + Hono, GET /health, wrangler.toml with NETWORK="testnet", vitest test).
 - scripts/check-wording.ts (banned words from the rules file; "SUI" must be "testnet SUI"), wired to lint:wording.
-- docs/art/ with the kit images (runner-gameplay-mockup.jpg is the canonical reference) and docs/art/README.md saying so.
+- docs/art/ with the kit images (climb-gameplay-mockup.jpg is the canonical reference) and docs/art/README.md saying so.
 - .env.example files: game (VITE_API_URL, VITE_NETWORK=testnet, VITE_APP_URL, VITE_FAUCET_URL=https://faucet.sui.io, VITE_BURNER_WALLET=false, VITE_ deployment IDs); server (SESSION_SECRET, PACKAGE_ID, GAME_CONFIG_ID, WEEKLY_BOARD_ID, APP_URL, ALLOWED_ORIGINS).
 
 Acceptance criteria: pnpm install && pnpm -r build && pnpm -r test && pnpm lint:wording pass. No secrets committed.
@@ -224,7 +224,7 @@ Create:
 - Layout: a white top bar 40 px tall with the Connect Slush pill on the right (x 91–97.5%), and below it the game area at 16:9 on desktop, letterboxed in #CCEDFE; on portrait phones the game area spans the width with the HUD scaled and a controls area below (prompt 23).
 - device layer (haptic via navigator.vibrate, share with clipboard fallback, storage, reducedMotion, installPrompt) behind an interface; game code imports only the interface.
 - URL params: ?ghost=<digest>, ?crew=<code>, ?ref=<code>, parsed once, then removed with history.replaceState.
-- i18n with all copy in en.json; document.title "Lofi's Jump".
+- i18n with all copy in en.json; document.title "Lofi's Climb".
 - Fonts: @fontsource/fredoka (700) and @fontsource/nunito (800).
 
 Acceptance criteria: layout tests at 360, 768, 1280 and 1920 px; the top bar and game area proportions match the mockup within 2%; wording lint passes.
@@ -236,7 +236,7 @@ Commit when green: "feat(game): shell, layout, device layer".
 ## Prompt 14: Game scene to the canonical mockup 🎮🎨
 
 ```text
-Goal: a Phaser scene that renders @lofi/sim exactly like docs/art/runner-gameplay-mockup.jpg. Open the image and compare as you work.
+Goal: a Phaser scene that renders @lofi/sim exactly like docs/art/climb-gameplay-mockup.jpg. Open the image and compare as you work.
 
 Create apps/game/src/game:
 - RunScene.ts: renders only; the sim runs at a fixed 60 Hz in a loop driven by an accumulator (requestAnimationFrame time → whole ticks; cap catch-up at 5 ticks). Interpolate positions for drawing.
@@ -256,7 +256,7 @@ Commit when green: "feat(game): run scene matching the canonical mockup".
 ## Prompt 15: HUD and feedback exactly as the mockup 🎮🎨
 
 ```text
-Goal: the HUD overlay, pixel-faithful to docs/art/runner-gameplay-mockup.jpg (positions are % of the game area; see the rules file).
+Goal: the HUD overlay, pixel-faithful to docs/art/climb-gameplay-mockup.jpg (positions are % of the game area; see the rules file).
 
 Create a React overlay (or Phaser UI layer) with:
 - Challenge emblem (compass medallion) x 2–7.4%, y 4–14.6%; "WEEKLY CHALLENGE:" label (Nunito 800, ink #0A1622) at x 9%, y 3%; week title (e.g. Blizzard Week) in white Fredoka 700 with an ink outline at y 4.9–8.1%; progress bar x 9–21.5%, y 9.1–11.9% (fill #58C7FE, track #2A6994, white rim, ink outline); progress text (e.g. "3/5 owls dodged") at y 13–15.3%. Practice shows the same panel with a small "Practice" tag.
@@ -281,7 +281,7 @@ Goal: play with no wallet and no network.
 
 Create:
 - Practice: random seed (crypto.getRandomValues) or this week's course if its seed is cached; results stay local (practice best in storage); clear "Practice" tag; instant restart on Space/tap.
-- PWA: manifest (name "Lofi's Jump", theme #B7DFF9, icons), a service worker that precaches the app and art, never caches /api; offline banner; the game starts offline after one visit.
+- PWA: manifest (name "Lofi's Climb", theme #B7DFF9, icons), a service worker that precaches the app and art, never caches /api; offline banner; the game starts offline after one visit.
 - Ghost replay in practice: load a cached ghost log and draw a translucent Lofi.
 
 Acceptance criteria: Playwright test with the network offline after first load: practice starts and restarts; Lighthouse PWA installable.
@@ -366,7 +366,7 @@ Commit when green: "feat(game): ghosts, share links, X card".
 ## Prompt 22: Placeholder art and audio matching the mockup 🎨
 
 ```text
-Goal: original placeholder art that matches docs/art/runner-gameplay-mockup.jpg (style, palette, proportions). Use the images in docs/art as references. Do not copy official Lofi art.
+Goal: original placeholder art that matches docs/art/climb-gameplay-mockup.jpg (style, palette, proportions). Use the images in docs/art as references. Do not copy official Lofi art.
 
 Create in apps/game/public/art (SVG first, rasterised by a script to PNG atlases):
 - lofi-run (6 frames), lofi-jump-up, lofi-jump-down, lofi-duck (4), lofi-stumble, lofi-dazed: white shaggy fur, blue face/hands/feet #5192D8, red scarf #A93B35, ink outline #0A1622.
@@ -444,7 +444,7 @@ Check against .cursor/rules/lofi-jump.mdc and the spec:
 - Replay: points recomputed on chain, claimed points asserted, real-time check, week boundary Monday 00:00 UTC, late runs don't touch an old board, gas measured and within the cap.
 - Weekly rules: attempts, objective bonus once, streak and freezes, missions, seasons, badge thresholds.
 - Sign-in and custody: single-use nonce, verified signature, HMAC sessions, no keys in app code, no sponsorship.
-- Visual: the scene and HUD match docs/art/runner-gameplay-mockup.jpg (positions, colours, fonts); "near miss" spelled right; tab title "Lofi's Jump".
+- Visual: the scene and HUD match docs/art/climb-gameplay-mockup.jpg (positions, colours, fonts); "near miss" spelled right; tab title "Lofi's Climb".
 - Web: CORS allow-list, rate limits, HTML escaping, CSP, no COOP same-origin.
 - Wording and ethics: no gambling or finance words, practice is free and unlimited, no prizes.
 List anything unverified.

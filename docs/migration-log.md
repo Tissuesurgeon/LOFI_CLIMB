@@ -88,3 +88,26 @@ Three design values changed, because the rules-file values make some obstacles i
 Golden vectors: `scripts/gen-vectors.ts` has a bot (`scripts/lib/bot.ts`, tests only) play 40 seeds in all 6 weeks to short deaths, 500, 1,500, 3,000 and 6,000 points. That makes 240 vectors in `packages/sim/vectors/golden.json`, and a vitest re-simulates each one. Two thirds of the runs avoid near misses, so they are as long as a human's run for the same score (6,000 points takes up to 12,242 ticks). The other third takes frame-perfect near misses, which exercises the combo code. `scripts/vectors-to-move.ts` turns the file into `contracts/tests/vectors_tests.move`. That file is generated and committed together with `sim.move` in M4, because the old `lofi_climb` package cannot compile it.
 
 Removed: `scripts/sim-odds.ts`, `scripts/gen-odds-fixture.ts` and the CI step that ran the odds sim. CI now builds before it tests, because the game and server tests import the built `@lofi/sdk`.
+
+## Scope change (2 Dec 2026, evening)
+
+The kit's `docs/kit-runner/migrate-existing-project.md` was rewritten to a **game-only** path: replace the ledge scene in `apps/game`, leave `contracts/`, `packages/sdk`, `apps/server` and `deployments/` alone, and do not publish a new Move package from this prompt.
+
+What that means here:
+
+- M4–M7 and M9 from the earlier full plan are **paused**. The unfinished Move work is in `stash@{0}` (`wip(contracts): M4 lofi_jump modules…`). `stash@{1}` is still the old climb UI.
+- `packages/sim` stays. The game imports it directly (the guide said to put a local sim under `apps/game`, but keeping the tested package avoids duplicating 328 tests).
+- Speeds stay at the tuned 22–28 units/tick so obstacles can be cleared.
+
+## Game-only practice runner
+
+In `apps/game`:
+
+- Renamed player-facing copy to **Lofi's Jump** (title, manifest, dApp Kit app name, share text).
+- Kit mockups live at `apps/game/public/art/ref/`.
+- Practice mode is the default: Play → run on `@lofi/sim` → run over → Run again. No wallet required. Best score and last ghost stay in `localStorage`.
+- Phaser `RunScene` draws the trail, Lofi, spikes, boulders, owls, crevasses and snowflakes; React owns the HUD, start card, run-over card and a mock weekly board.
+- Portrait phones get JUMP / DUCK buttons. Keyboard: Space / Up jump (hold = higher), Down duck. Phaser's keyboard is disabled so React keeps the keys.
+- PWA cache renamed to `lofi-jump-v1`; `/api` is still never cached.
+
+Verified in the browser: a practice run scored 158 points (73 m, 3 obstacles, 2 snowflakes), the weekly board opens, and the phone layout shows on-screen controls.

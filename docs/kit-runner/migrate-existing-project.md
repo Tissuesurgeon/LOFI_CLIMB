@@ -1,116 +1,176 @@
-# Migrating the existing Lofi's Climb repo to Lofi's Jump
+# Changing the existing project's game to Lofi's Climb (game only)
 
-Use these prompts in **Cursor Agent mode** on the existing project at `/home/richy/Desktop/lofi's_climb` (the pnpm monorepo with `apps/game`, `apps/server`, `contracts/`, `packages/sdk`, `docs/`). They turn the ledge-climb game into Lofi's Jump (the endless runner from the spec), remove the leftover Telegram files, keep the wallet, sign-in, server and social plumbing that still fits, and publish a new Move package.
+Use this in **Cursor Agent mode** on the existing project at `/home/richy/Desktop/lofi's_climb`. Paste the steps one at a time, and do not start the next until the check at the end of the current step passes.
 
-What I found in the repo (read-only check on Dec 2, 2026):
-- Last commit: `docs: add the browser build kit`. pnpm 11, `@mysten/sui` ^3, `@mysten/dapp-kit-react` ^3 / `-core` ^2, Phaser 3.90, React 19, Vite 7, Hono 4, Wrangler 4, Vitest 4.
-- Deployed testnet package `0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8` (`deployments/testnet.json`, Move package `lofi_climb`, modules `config`, `profile`, `badge`, `run`, `missions`, `leaderboard`, `events`).
-- Ledge-climb code: `contracts/sources/run.move` (`climb` with `&Random`, `cash_out`, `apply_step`), `leaderboard.move`, `contracts/tests/climb_tests.move` and `random_tests.move`, `contracts/GAS.md`; `apps/game/src/game/ClimbScene.ts`, `tension.ts`, `mockClimb.ts`, `climbFlow.ts`, `audio.ts`; `apps/game/src/screens/loop.ts`, `results.tsx`, `FreePlay.tsx`, `Meta.tsx`; `scripts/sim-odds.ts`, `gen-odds-fixture.ts`; `docs/rules-and-odds.md`.
-- Telegram leftovers: `docs/telegram.md`, `docs/manual-telegram-test.md`, `docs/kit/` (the old Telegram kit), `tests/e2e/initdata.spec.ts`, `scripts/set-webhook.ts`, `scripts/set-menu-button.ts`, `scripts/smoke-link.ts`, `apps/game/src/social/startParam.ts` (+ test), `apps/game/src/chain/link.ts`, Telegram mentions in `apps/game/eslint.config.js`, `apps/server/README.md` and `.cursor/rules/lofi-climb.mdc`.
-- Reusable: `apps/server/src/auth/` (signin, session, guard), `cors.ts`, `ratelimit.ts`, `routes/auth.ts`, `routes/crew.ts`, `routes/share.ts`, `indexer.ts` (to adapt), D1 tables `users`, `auth_nonces`, `crews`, `crew_members`, `share_codes`, `rate_limits`; `apps/game/src/chain/dappkit.ts`, `tx.ts` and `state.ts` (to adapt), `device/`, `screens/ConnectWallet.tsx`, `OpenInSlush.tsx`, `GetTestnetSui.tsx`, `Crews.tsx`, `Shell.tsx`, `layout.ts`, `social/params.ts`, `social/share.ts`, `i18n/`, the PWA setup, Playwright config and CI.
+This is a **game-only** change. You are replacing the ledge-climbing scene in `apps/game` with a Chrome-dino-style endless runner called **Lofi's Climb**.
 
-Verify each of these again before deleting anything: the repo may have changed since.
+**Do not touch** `contracts/`, `packages/sdk`, `apps/server`, `deployments/`, or the existing chain layer (`apps/game/src/chain/`). Do not add `packages/sim`. Do not republish a Move package, measure gas, or invent a new on-chain verifier. If the runner needs a score or a "start run" hook, put a small local interface in the game (like the existing `mockClimb.ts`) and implement it with local or mock data. Wiring real on-chain run saving to the runner is **out of scope**.
+
+Art and the visual spec live in this kit: `docs/kit-runner/images/` (the same files as `runner-art/` on the design box). The canonical look is `docs/kit-runner/images/climb-gameplay-mockup.jpg`. Positions, colours and fonts are in `docs/kit-runner/.cursor/rules/lofi-jump.mdc` under **Visual spec**. Use those for the scene and HUD only; ignore any contract, sim-package or gas sections in the kit.
+
+Existing files you will replace or rewrite in `apps/game`: `src/game/ClimbScene.ts`, `tension.ts`, `mockClimb.ts`, `climbFlow.ts`, `audio.ts`, `src/screens/loop.ts`, `results.tsx`, `FreePlay.tsx`, `Meta.tsx`. Keep wallet connect, the device layer, Shell, i18n, and the PWA setup. The Connect Slush pill on the HUD should open the existing connect flow, not a new one.
 
 ---
 
-## M0: Safety first
+## Step 0: Don't overwrite uncommitted work
 
 ```text
-Before changing anything:
-1. Run git status. If there are uncommitted changes, stop and list them for me.
-2. Create a branch: git switch -c runner-redesign. Tag the current state: git tag climb-v1-final.
-3. Copy deployments/testnet.json to deployments/testnet.climb-v1.json (the old package stays on testnet; we publish a new one).
-4. Run pnpm install && pnpm -r build && pnpm -r test and record what passes now in docs/migration-log.md.
-Do not delete files in this step.
+In the repo root, run git status and git diff --stat. List every uncommitted file and summarise what it looks like it is for. Do not edit, restore, or overwrite any of those files, and do not create a branch or commit until I say the list is fine. Stop here and show me the list.
 ```
 
-## M1: Install the runner kit and rules
+Check: you have printed the uncommitted files and you have not changed anything.
+
+---
+
+## Step 1: Point the game at the mockup and rename it Lofi's Climb
 
 ```text
-The runner kit is in docs/kit-runner/ (README.md, .cursor/rules/lofi-jump.mdc, cursor-prompts.md, browser-deployment-guide.md, images/).
-1. Copy docs/kit-runner/.cursor/rules/lofi-jump.mdc to .cursor/rules/lofi-jump.mdc and delete .cursor/rules/lofi-climb.mdc and any leftover .cursor/rules/lofi-run.mdc (the old rules would contradict the new one).
-2. Copy docs/kit-runner/images/* to docs/art/. docs/art/runner-gameplay-mockup.jpg is the canonical visual reference.
-3. Read the new rules file fully and summarise the differences from the old game in docs/migration-log.md.
-Commit: "chore: install runner rules and art references".
+Copy docs/kit-runner/images/* into apps/game/public/art/ref/ so the mockup is in the game tree. In apps/game only, keep user-facing names as "Lofi's Climb": document.title, the PWA manifest name and short_name, index.html title, and strings in src/i18n/en.json (and any other game copy). Leave contracts, server, SDK and comments in chain/ alone.
+
+Run: pnpm --filter game dev
 ```
 
-## M2: Remove Telegram leftovers
+Check: the browser tab and the first screen say "Lofi's Climb". You have not changed any file outside `apps/game`.
+
+---
+
+## Step 2: Local runner rules (in the game, not a new package)
 
 ```text
-Remove everything Telegram-related, after confirming each file is only used by Telegram code (grep for imports first):
-- docs/telegram.md, docs/manual-telegram-test.md, docs/kit/ (old Telegram kit; keep docs/kit-browser/ only as history or delete it, ask me), tests/e2e/initdata.spec.ts, scripts/set-webhook.ts, scripts/set-menu-button.ts, scripts/smoke-link.ts, apps/game/src/social/startParam.ts and its test, apps/game/src/chain/link.ts (the old wallet-to-Telegram link) if nothing else imports it.
-- Remove Telegram references from apps/game/eslint.config.js, apps/server/README.md, docs/fallback.md and any env examples (BOT_TOKEN, BOT_WEBHOOK_SECRET, BOT_USERNAME, MINI_APP_SHORT_NAME).
-- Old review files (docs/review-*.md) stay as history.
-Then run: grep -ri -E "telegram|initdata|botfather|startapp|webhook" --exclude-dir=node_modules --exclude-dir=.git . and fix anything left except the review history and docs/migration-log.md.
-Acceptance: build and tests pass. Commit: "chore: remove telegram leftovers".
+Create a small local module under apps/game/src/game/runner/ (for example sim.ts, not a new workspace package) that runs a fixed 60 ticks per second, integer-friendly world units (100 units = 1 metre), and exposes step(state, input) plus a way to start a fresh run.
+
+Rules to implement now:
+- Jump starts only on the ground. Space/Up/tap starts a jump; holding applies lower gravity for a higher jump; Down/swipe-down ducks on the ground and fast-falls in the air.
+- Obstacles: ice spikes, snow boulders (from 200 m), snowy owls at low, mid and high bands (from 400 m / 600 m for high), crevasses (from 300 m), snowflakes, with golden snowflakes about 1 in 25.
+- Speed: 6 m/s at the start, stepping up every 200 m, cap 9.6 m/s at 1,200 m.
+- Points: 1 per metre; 10 for spikes or a boulder, 15 for an owl, 20 for a crevasse; a near miss (tight clearance) scores 50 × combo (combo 1–4, reset on an ordinary clear); a snowflake is 5, a golden one 50.
+- The run ends on the first collision (or falling into a crevasse).
+
+Add unit tests for jump height (tap vs hold), ducking under a mid owl, dying on a high owl if you jump, near-miss combo, and a short scripted run's points.
+
+Run: pnpm --filter game test
 ```
 
-## M3: Add packages/sim (from the runner kit)
+Check: the new tests pass. There is still no `packages/sim` and no contract change.
+
+---
+
+## Step 3: The playfield, matching the mockup
 
 ```text
-Follow docs/kit-runner/cursor-prompts.md prompts 2, 3 and 4 to create packages/sim (@lofi/sim): parameters, rng, course generator, physics, collisions, points, input-log codec, golden vectors and the Move vector generator. Add it to the workspace and make @lofi/sdk and the game depend on it.
-Delete scripts/sim-odds.ts and scripts/gen-odds-fixture.ts (ledge odds) once nothing imports them.
-Acceptance: pnpm --filter @lofi/sim test passes; golden vectors committed.
+Replace the ledge climb scene with a Phaser 3 runner scene driven by the local sim. Use a requestAnimationFrame accumulator so the sim steps at 60 ticks per second and drawing interpolates between ticks.
+
+Look like docs/kit-runner/images/climb-gameplay-mockup.jpg (and the Visual spec in the kit rules): pale blue sky and falling snow, snowy mountains, a blue ice-cliff trail that rises slightly to the right, Lofi in a red scarf running left to right, ice-spike clusters, a snowy owl, snow boulders, crevasses and snowflakes. Placeholder art is fine if it matches that style; use the kit images as the reference.
+
+Lofi stays in a fixed screen slot (about x 25–46%, y 38–76% of the game area) and the world scrolls. Do not hook this up to wallet transactions.
+
+Run: pnpm --filter game dev
 ```
 
-## M4: Replace the Move package
+Check: opening the game shows Lofi running on the icy trail with at least spikes and an owl, in the mockup's colours, with no wallet prompt required.
+
+---
+
+## Step 4: Controls and a one-tap restart
 
 ```text
-Replace the ledge-climb Move code with the runner package, following docs/kit-runner/cursor-prompts.md prompts 5, 6 and 7.
-- Rename the package in contracts/Move.toml to lofi_jump (a fresh publish; the old lofi_climb package on testnet is not upgraded). Remove contracts/Published.toml and Move.lock entries that tie the build to the old package if the CLI requires it (VERIFY with the current Sui CLI).
-- Remove run.move's climb/cash_out/apply_step, leaderboard.move and the ledge config fields; reuse what still fits: the Registry pattern and create_profile in profile.move, badge.move's BadgeArt and Display setup, AdminCap and pause in config.move, and the event style.
-- New: sim.move (replay verifier), board.move (WeeklyBoard), run.move (start_ranked private entry with &Random, submit_run, verify_chunk), weekly missions and streak.
-- Delete climb_tests.move and the old random_tests.move; add vectors_tests.move and new tests.
-- Rewrite contracts/GAS.md with measured replay costs (prompt 6 decision gate).
-Acceptance: sui move test passes including all golden vectors; GAS.md has measured numbers.
+Wire controls to the sim: Space or Up (or a tap) jumps, hold for a higher jump, Down or swipe-down ducks. On game over, after a short 300 ms guard so a panicked tap is ignored, Space, Enter or a tap starts a new run at once.
+
+Run: pnpm --filter game dev
 ```
 
-## M5: Republish on testnet
+Check: you can jump, hold for a higher jump, duck under a mid owl, crash, and start again with one tap. Nothing asks you to approve a transaction.
+
+---
+
+## Step 5: HUD, exactly as the mockup
 
 ```text
-Update scripts/deploy-testnet.sh, extract-ids.ts, init-game.ts and sync-env.ts for the new objects (GameConfig, WeeklyBoard, Registry, BadgeArt, AdminCap, UpgradeCap) as in docs/kit-runner/cursor-prompts.md prompt 8. Publish, write deployments/testnet.json, keep deployments/testnet.climb-v1.json for history, and print the Suiscan link.
-Acceptance: the new package is live on testnet; ids are committed. Report the new Package ID to me.
+Add the HUD as an overlay, positions as a percentage of the game area, matching climb-gameplay-mockup.jpg:
+
+- Top-left: Weekly Challenge panel (title, a progress bar, for example "3/5 owls dodged") and a rank chip under it (for example "Week 49 / rank #17"). Practice can show a small Practice tag.
+- Top-right: "POINTS" with a big outlined number (zero-padded like 04,820) and "BEST" under it.
+- A "Weekly Leaderboard" button under the points (it can open a blank or coming-soon panel until Step 8).
+- The existing Connect Slush control in the top-right corner of the chrome, using the current connect flow, not a new wallet stack.
+- Bottom hint: "Space to jump, Down to duck" (on touch: "Tap to jump, swipe down to duck"), fading after the first few jumps.
+- Floating "+50 near miss" (spelled correctly) over Lofi on a close shave.
+- Every 100 m: flash the POINTS number and play a short chime.
+
+Run: pnpm --filter game dev
 ```
 
-## M6: Update the SDK
+Check: at 1280×720 the HUD lines up with the mockup (challenge panel, rank chip, POINTS, BEST, Weekly Leaderboard, hint). A near miss shows "+50 near miss". The score ticks up as you run.
+
+---
+
+## Step 6: Start screen and game-over screen
 
 ```text
-Rework packages/sdk following prompt 9: remove climb/cashOut/startAndClimb/restartAndClimb builders and odds helpers; add startRanked, submitRun, runAgain (start_ranked last), claimMission, claimBadge, reads for the weekly board and attempts, RunVerified/WeekOpened event types, log codec re-export and verifyLocally.
-Acceptance: unit tests pass, including the PTB guard.
+Add a simple start screen (title "Lofi's Climb", a short line about jumping and ducking, a big Play button that starts practice with no wallet).
+
+On crash, show a game-over card in the style of docs/kit-runner/images/runner-ui-result.jpg: the points, a short breakdown (distance, obstacles, near misses, snowflakes), a "So close!" line when you are just under your best, "Run again", and "Share ghost". Share ghost can copy a local link or the score; it does not need the server or a new contract. Do not add a "Save score on-chain" button in this prompt.
+
+Run: pnpm --filter game dev
 ```
 
-## M7: Adapt the server
+Check: a full play goes start → run → crash → game-over with the breakdown and a working Run again. Share ghost does something local (copy or a simple share sheet). Still no chain calls for the run.
+
+---
+
+## Step 7: Practice mode and offline play
 
 ```text
-Keep auth (signin, session, guard), cors, ratelimit, crews and share routes. Then, following prompts 11 and 12:
-- Add migration 0002_runner.sql: new runs table (digest, address, week, seed, modifier, log_hex, points, ticks) and scores keyed by week (and crew), and drop the ledge-era runs/scores tables (testnet data only; confirm with me before applying remotely).
-- Replace routes/report.ts and the ledge indexer with the RunVerified indexer that reads the submit_run log, re-simulates with @lofi/sim and stores runs and weekly scores.
-- Add GET /api/board, GET /api/ghost/:digest, GET /api/week. Update env names (WEEKLY_BOARD_ID instead of LEADERBOARD_ID).
-Acceptance: server tests pass; old ledge tests removed or rewritten.
+Practice is the default: no wallet, a random course, local best stored in the browser, instant restart. Keep the existing PWA so that after one visit the game still loads and practice still plays with the network off. Do not cache API or wallet pages in a new way that would break the existing app.
+
+The Connect Slush pill can stay visible, but play must not depend on it.
+
+Run: pnpm --filter game dev, play a run, then (after a first load) try the site offline or with the network throttled to offline.
 ```
 
-## M8: Replace the game scene and screens
+Check: you can play and restart with no wallet, and practice still runs after the network is cut.
+
+---
+
+## Step 8: Weekly challenge and weekly leaderboard (local or mock data)
 
 ```text
-Keep: chain/dappkit.ts, device/, ConnectWallet, OpenInSlush, GetTestnetSui, Crews, Shell, layout, social/params and share, i18n, the PWA setup.
-Replace: ClimbScene.ts, tension.ts, mockClimb.ts, climbFlow.ts, screens/loop.ts, results.tsx, FreePlay.tsx (becomes Practice), Meta.tsx (weekly missions, streak, badge), OnChainProof.tsx (update to the new package and RunVerified).
-Follow docs/kit-runner/cursor-prompts.md prompts 13 to 23. The scene and HUD must match docs/art/runner-gameplay-mockup.jpg exactly (positions, colours and fonts from the rules file; the project already has @fontsource/fredoka and nunito). Replace the ledge art and audio with runner placeholders (prompt 22).
-Remove copy about ledges, cash out, odds and avalanches from en.json; keep the wording lint.
-Acceptance: game tests pass; screenshots reviewed next to the mockup.
+Build the Weekly Challenge panel and a Weekly Leaderboard overlay in the style of docs/kit-runner/images/runner-ui-weekly-board.jpg: title, a modifier chip (for example "Blizzard Week"), a reset line (Monday 00:00 UTC), tabs if they fit, a short list of names and points, a Race ghost action that can replay a saved local run as a translucent Lofi, and a pinned "You" row.
+
+Drive this from local or mock data only (a fixture, localStorage, or a tiny in-game store). Do not change the server or the on-chain leaderboard module.
+
+Run: pnpm --filter game dev
 ```
 
-## M9: Tests, CI and deploy
+Check: the challenge panel shows a title, a progress bar and a rank chip during a run. The Weekly Leaderboard button opens a board with mock or local rows. Nothing in contracts/ or apps/server was edited.
+
+---
+
+## Step 9: Mobile layout
 
 ```text
-Follow prompts 24 and 25: E2E with the burner wallet, sim/Move equivalence fuzzing, CI, deploy the server and frontend (docs/kit-runner/browser-deployment-guide.md), update smoke-deployed.ts and seed-demo.ts for the runner.
-Acceptance: CI green; the deployed game runs a ranked run end to end on testnet.
+Match docs/kit-runner/images/runner-ui-mobile.jpg on a portrait phone: the same HUD scaled to the width, the playfield in the middle, and big Jump (hold = higher) and Duck buttons at the bottom in the same blue button style, with the hint "Tap to jump, swipe down to duck". Landscape can keep the desktop layout and use touch zones.
+
+Run: pnpm --filter game dev, and resize to a 390×844 viewport (or a phone).
 ```
 
-## M10: Update the docs
+Check: on a tall narrow viewport you can play with the on-screen Jump and Duck buttons, and the HUD is still readable.
+
+---
+
+## Step 10: Take Telegram out of the game, then tidy copy
 
 ```text
-Rewrite README.md (canonical mockup at the top, Try it in 2 minutes, replay design, measured gas, new Package ID), docs/contracts.md, docs/security.md (bots and tool-assisted runs, sim mismatch, replay gas), docs/browser.md, docs/submission.md, docs/demo-script.md; replace docs/rules-and-odds.md with docs/rules-and-points.md. Rewrite the game as Lofi's Jump throughout (display name, PWA manifest, document.title, share card). Note in README that the previous ledge-climb package 0xf042…63b8 is retired.
-Commit: "docs: runner redesign".
+In apps/game only, remove Telegram UI and imports (for example startParam, WebApp, initData, MainButton). Grep apps/game for telegram, initdata, startapp, WebApp and MainButton and delete or replace what is still in the game. Do not delete docs, scripts, server files or kit history in this prompt.
+
+Grep apps/game for "Lofi's Climb" and leftover ledge copy (cash out, avalanche, climb a ledge) and switch the player-facing text to Lofi's Climb and runner wording. Keep pnpm lint:wording passing if that script already runs on game copy.
+
+Run: pnpm --filter game test && pnpm --filter game build
 ```
 
-Run the Review template from docs/kit-runner/cursor-prompts.md after M4, M7 and M10.
+Check: the game still builds and plays. `rg -i 'telegram|initdata|startapp' apps/game` is clean (or only mentions that Telegram was removed). The UI says Lofi's Climb.
+
+---
+
+## Done when
+
+You can open the game, play a practice run with jump, hold-jump and duck, see the mockup HUD, crash, restart with one tap, open a weekly leaderboard of local or mock scores, and play on a phone-sized viewport, all without a wallet and without any change to the contract, server or SDK.
