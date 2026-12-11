@@ -1,0 +1,84 @@
+{
+ "frameW": 265,
+ "frameH": 292,
+ "originX": 0.5497,
+ "originY": 0.919,
+ "fps": 24,
+ "standTopPx800": 138,
+ "sheets": [
+  {
+   "file": "lofi-anim-a.webp",
+   "first": 0,
+   "count": 48,
+   "w": 1855,
+   "h": 2044,
+   "kb": 635
+  },
+  {
+   "file": "lofi-anim-b.webp",
+   "first": 48,
+   "count": 48,
+   "w": 1855,
+   "h": 2044,
+   "kb": 632
+  }
+ ],
+ "groups": {
+  "walk": {
+   "start": 0,
+   "count": 20,
+   "loop": true
+  },
+  "jump_crouch": {
+   "start": 20,
+   "count": 3,
+   "loop": false
+  },
+  "jump_pushoff": {
+   "start": 23,
+   "count": 3,
+   "loop": false
+  },
+  "jump_rise": {
+   "start": 26,
+   "count": 10,
+   "loop": true
+  },
+  "jump_apex": {
+   "start": 36,
+   "count": 10,
+   "loop": true
+  },
+  "jump_apex_high": {
+   "start": 46,
+   "count": 10,
+   "loop": true
+  },
+  "jump_fall": {
+   "start": 56,
+   "count": 10,
+   "loop": true
+  },
+  "jump_land": {
+   "start": 66,
+   "count": 4,
+   "loop": false
+  },
+  "jump_recover": {
+   "start": 70,
+   "count": 6,
+   "loop": false
+  },
+  "duck": {
+   "start": 76,
+   "count": 10,
+   "loop": true
+  },
+  "hit": {
+   "start": 86,
+   "count": 10,
+   "loop": false
+  }
+ },
+ "charHFrac": 0.7819
+}
