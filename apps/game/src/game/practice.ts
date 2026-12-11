@@ -112,62 +112,11 @@ export function weekPracticeSeed(week: number, draw: () => bigint = randomSeed):
 }
 
 /**
- * Practice feel. The canonical table starts at 22 units/tick so a full jump
- * can clear the wide obstacles in the rules. On screen that is already a
- * sprint. Practice starts at a jog (9 units/tick, 5.4 m/s) and gains 1
- * unit/tick every 20 m, up to 22. A 100 m climb is already up to 14; the
- * cap arrives around 260 m. The big snowballs wait until that faster pace,
- * so the slow opening only asks you to clear the small ones.
- * This does not change `@lofi/sim`.
+ * The playable table plus the week's modifier. Practice and ranked runs use
+ * the same table, which is what the Move verifier replays.
  */
 export function practiceParams(modifier: number): Params {
-  const tuned = applyModifier(DEFAULT_PARAMS, modifier);
-  const speedWeek = modifier === 4;
-  const snowballWeek = modifier === 3;
-  // Practice shows only rolling snowballs and owls. The sim still uses the
-  // spike / boulder slots; spikes are the small snowballs, boulders the large
-  // ones. Crevasses stay off. Owls arrive after the player has learned to jump.
-  return {
-    ...tuned,
-    startX: 1_600,
-    v0: speedWeek ? 13 : 9,
-    vMax: speedWeek ? 26 : 22,
-    speedStep: 2_000,
-    gapTicks: 72,
-    // Floatier jump (practice only): a full hold hangs ~0.67 s and peaks near
-    // 360 units, a tap peaks near 210. Letting go early restores normal
-    // gravity, which cuts the rise short.
-    jumpV: 28,
-    gravity: 2,
-    gravityHold: 1,
-    holdMax: 14,
-    gravityFast: 8,
-    // Snowball sizes are drawn 1:1 with their hitbox: small = 80 (spike slot),
-    // medium 100-115 and large 130+ (boulder slot).
-    spikeHMin: 80,
-    spikeHMax: 80,
-    spikeWMin: 80,
-    spikeWMax: 80,
-    boulderFromM: 100,
-    boulderSMin: 100,
-    boulderSMax: 145,
-    boulderStep: 15,
-    owlFromM: 140,
-    owlHighFromM: 280,
-    owlW: 90,
-    crevasseFromM: 100_000,
-    crevasseWMin: 80,
-    crevasseWMax: 80,
-    weightSpikes: snowballWeek ? 3 : 5,
-    weightBoulder: snowballWeek ? 6 : 4,
-    weightOwlLow: 1,
-    weightOwlMid: 3,
-    weightOwlHigh: 2,
-    weightCrevasse: 0,
-    pointsSpikes: 10,
-    pointsBoulder: 20,
-    pointsOwl: 15,
-  };
+  return applyModifier(DEFAULT_PARAMS, modifier);
 }
 
 export function startPractice(best: number, seed = weekPracticeSeed(weekOf(Date.now()))): PracticeRun {
@@ -202,13 +151,8 @@ export function snapshotOf(run: PracticeRun): PracticeSnapshot {
   const result = resultOf(run.sim);
   const { objective } = weekFromSeed(run.seed);
   const obj = OBJECTIVES[objective]!;
-  let progress = objectiveProgress(result, objective);
-  let label = objectiveText(obj.stat, obj.target);
-  if (obj.stat === "crevasses") {
-    // Crevasses are not used in practice; the weekly objective counts snowballs.
-    progress = result.counters.spikes + result.counters.boulders + result.counters.crevasses;
-    label = `${obj.target} snowballs cleared`;
-  }
+  const progress = objectiveProgress(result, objective);
+  const label = objectiveText(obj.stat, obj.target);
   return {
     tick: result.ticks,
     x: run.sim.state.x,
@@ -224,21 +168,17 @@ export function snapshotOf(run: PracticeRun): PracticeSnapshot {
     minClear: run.sim.state.minClear,
     week: run.week,
     modifierId: run.modifier,
-    modifierName: displayModifierName(run.modifier, MODIFIERS[run.modifier]!.name),
+    modifierName: MODIFIERS[run.modifier]!.name,
     objectiveLabel: label,
     objectiveProgress: progress,
     objectiveTarget: obj.target,
   };
 }
 
-function displayModifierName(id: number, name: string): string {
-  if (id === 3) return "Snowball Week";
-  return name;
-}
 
 function objectiveText(stat: string, target: number): string {
   if (stat === "owls") return `${target} owls dodged`;
-  if (stat === "crevasses") return `${target} snowballs cleared`;
+  if (stat === "boulders") return `${target} big snowballs cleared`;
   if (stat === "snowflakes") return `${target} snowflakes`;
   if (stat === "points") return `${target} points`;
   if (stat === "bestNearStreak") return "near-miss streak";
@@ -341,7 +281,7 @@ export function seedStoredRuns(best: number, ghost: PracticeGhost | null, week: 
   const bestPoints = Number.isSafeInteger(best) && best > 0 ? best : 0;
   if (ghost && Number.isSafeInteger(ghost.points) && ghost.points > 0) {
     const known = MODIFIERS[ghost.modifier];
-    const name = known ? displayModifierName(ghost.modifier, known.name) : "Practice";
+    const name = known ? known.name : "Practice";
     runs = rememberRun(runs, { points: ghost.points, week, name });
   }
   if (bestPoints > (ghost?.points ?? 0)) {

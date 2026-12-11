@@ -60,7 +60,7 @@ describe("climb view", () => {
     expect(ticks).toBeLessThanOrEqual(60 * 5);
     const arc = jumpArc(p);
     expect(clearWidth(arc, p.spikeHMax, p.v0, p)).toBeGreaterThanOrEqual(p.spikeWMin);
-    expect(p.v0).toBeLessThan(DEFAULT_PARAMS.v0);
+    expect(p.v0).toBeLessThan(p.vMax);
   });
 
   it("rests a snowball of every size on the snow contact line", () => {
@@ -215,8 +215,8 @@ describe("climb view", () => {
       const hold = jumpArc(p);
       expect(hold.length).toBeGreaterThan(tap.length + 8);
       expect(Math.max(...hold)).toBeGreaterThan(Math.max(...tap) + 100);
-      // Longer hang than the canonical jump.
-      expect(hold.length).toBeGreaterThan(jumpArc(DEFAULT_PARAMS).length + 10);
+      // A full hold hangs about two thirds of a second.
+      expect(hold.length).toBeGreaterThanOrEqual(36);
     });
 
     it("keeps the three owl heights fair: duck under mid, walk under high, jump over low", () => {

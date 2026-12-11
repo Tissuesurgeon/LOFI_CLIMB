@@ -45,7 +45,7 @@ describe("modifiers", () => {
       "Blizzard Week",
       "Owl Migration",
       "Low Gravity",
-      "Crevasse Country",
+      "Snowball Week",
       "Speed Week",
       "Night Shift",
     ]);
@@ -79,7 +79,7 @@ describe("objectives", () => {
   it("match the prompt targets", () => {
     expect(OBJECTIVES.map((o) => [o.stat, o.target])).toEqual([
       ["owls", 5],
-      ["crevasses", 10],
+      ["boulders", 10],
       ["snowflakes", 40],
       ["points", 3000],
       ["bestNearStreak", 3],

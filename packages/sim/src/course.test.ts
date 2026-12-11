@@ -14,7 +14,8 @@ const WEEKS = MODIFIERS.map((m) => applyModifier(DEFAULT_PARAMS, m.id));
 describe("jump arc", () => {
   it("is the documented full-hold arc", () => {
     expect(jumpArc(DEFAULT_PARAMS)).toEqual([
-      32, 62, 90, 116, 140, 162, 182, 200, 216, 230, 242, 250, 254, 254, 250, 242, 230, 214, 194, 170, 142, 110, 74, 34,
+      28, 55, 81, 106, 130, 153, 175, 196, 216, 235, 253, 270, 286, 301, 315, 327, 337, 345, 351, 355, 357, 357, 355,
+      351, 345, 337, 327, 315, 301, 285, 267, 247, 225, 201, 175, 147, 117, 85, 51, 15,
     ]);
   });
 });
@@ -72,9 +73,13 @@ describe("course generator", () => {
     }
   });
 
-  it("uses every kind once unlocked", () => {
+  it("uses every kind with a weight once unlocked", () => {
     const seen = new Set<number>();
     for (const seed of SEEDS) for (const { obstacle } of entries(seed, DEFAULT_PARAMS, 400)) seen.add(obstacle.kind);
+    // Crevasses have weight 0 in the playable table.
+    expect([...seen].sort()).toEqual([0, 1, 2, 3, 4]);
+    const withCrevasses = { ...DEFAULT_PARAMS, weightCrevasse: 2, crevasseFromM: 300 };
+    for (const seed of SEEDS) for (const { obstacle } of entries(seed, withCrevasses, 400)) seen.add(obstacle.kind);
     expect([...seen].sort()).toEqual([0, 1, 2, 3, 4, 5]);
   });
 

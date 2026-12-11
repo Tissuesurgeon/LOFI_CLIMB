@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { jumpArc, KIND, speedAt, type CourseSource, type Entry } from "./course.js";
 import { ACTION, type Action } from "./log.js";
-import { applyModifier, DEFAULT_PARAMS, type Params } from "./params.js";
+import { applyModifier, type Params } from "./params.js";
+import { CLASSIC_PARAMS as DEFAULT_PARAMS } from "./classicParams.fixture.js";
 import { cloneState, createState, type State } from "./state.js";
 import { applyAction, step } from "./step.js";
 

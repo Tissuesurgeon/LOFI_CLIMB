@@ -178,11 +178,11 @@ public(package) fun params_from_vector(v: &vector<u64>): Params {
 
 public(package) fun default_params(): vector<u64> {
     vector[
-        100, 120, 320, 180, 22, 28, 20000, 32, 4, 2,
-        10, 8, 3, 40, 2000, 5, 80, 120, 80, 240,
-        110, 170, 10, 200, 56, 40, 180, 200, 330, 340,
-        470, 400, 600, 120, 240, 300, 6, 2, 1, 2,
-        1, 2, 50, 60, 260, 40, 25, 10, 10, 15,
+        100, 120, 320, 180, 9, 22, 2000, 28, 2, 1,
+        14, 8, 3, 72, 1600, 5, 80, 80, 80, 80,
+        100, 145, 15, 100, 90, 40, 180, 200, 330, 340,
+        470, 140, 280, 80, 80, 100000, 5, 4, 1, 3,
+        2, 0, 50, 60, 260, 40, 25, 10, 20, 15,
         20, 50, 4, 5, 50, 12, 108000,
     ]
 }
@@ -191,17 +191,17 @@ public(package) fun default_params(): vector<u64> {
 public(package) fun modifier_pairs(): vector<vector<u64>> {
     vector[
         vector[42, 100, 46, 15], // 0: Blizzard Week
-        vector[31, 200, 32, 300, 38, 3, 39, 6, 40, 3], // 1: Owl Migration
-        vector[8, 3, 9, 1, 11, 6], // 2: Low Gravity
-        vector[35, 100, 41, 6], // 3: Crevasse Country
-        vector[4, 26, 5, 32], // 4: Speed Week
+        vector[31, 60, 32, 150, 38, 2, 39, 5, 40, 3], // 1: Owl Migration
+        vector[7, 24, 8, 1, 9, 1, 11, 4], // 2: Low Gravity
+        vector[23, 40, 36, 3, 37, 6], // 3: Snowball Week
+        vector[4, 13, 5, 26], // 4: Speed Week
         vector[55, 16], // 5: Night Shift
     ]
 }
 
 /// The stat each objective reads (0 to 7 are the counters, 8 points, 9 distance), by objective id.
 public(package) fun objective_stats(): vector<u64> {
-    vector[2, 3, 6, 8, 5, 9]
+    vector[2, 1, 6, 8, 5, 9]
 }
 
 public(package) fun objective_targets(): vector<u64> {

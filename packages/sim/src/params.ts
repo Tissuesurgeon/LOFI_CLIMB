@@ -69,61 +69,64 @@ export type ParamKey = (typeof PARAM_KEYS)[number];
 export type Params = Readonly<Record<ParamKey, number>>;
 
 /**
- * Design values. The jump and the hitbox heights follow the rules file
- * (tap peak 144, full hold peak 254). Speed starts at 22 instead of 10 and
- * obstacle widths are capped by `clearWidth`, because at 10 units per tick the
- * 24-tick jump cannot clear the widths the rules list (see docs/rules-and-points.md).
+ * Design values, tuned in playtests. Lofi starts at a jog (9 units per tick,
+ * 5.4 m/s) and gains 1 unit per tick every 20 m up to 22. A tap peaks near
+ * 210 units and a full hold near 360. Practice and ranked runs both play this
+ * table (plus the week's modifier), and the Move verifier replays it.
+ * Spikes are drawn as small snowballs and boulders as big ones. Crevasses
+ * stay in the table for the verifier but are switched off (weight 0).
+ * Obstacle widths are still capped by `clearWidth`.
  */
 export const DEFAULT_PARAMS: Params = Object.freeze({
   unitsPerM: 100,
   lofiW: 120,
   lofiH: 320,
   lofiDuckH: 180,
-  v0: 22,
-  vMax: 28,
-  speedStep: 20_000,
-  jumpV: 32,
-  gravity: 4,
-  gravityHold: 2,
-  holdMax: 10,
+  v0: 9,
+  vMax: 22,
+  speedStep: 2000,
+  jumpV: 28,
+  gravity: 2,
+  gravityHold: 1,
+  holdMax: 14,
   gravityFast: 8,
   minJumpGapTicks: 3,
-  gapTicks: 40,
-  startX: 2_000,
+  gapTicks: 72,
+  startX: 1600,
   marginTicks: 5,
   spikeHMin: 80,
-  spikeHMax: 120,
+  spikeHMax: 80,
   spikeWMin: 80,
-  spikeWMax: 240,
-  boulderSMin: 110,
-  boulderSMax: 170,
-  boulderStep: 10,
-  boulderFromM: 200,
-  owlW: 56,
+  spikeWMax: 80,
+  boulderSMin: 100,
+  boulderSMax: 145,
+  boulderStep: 15,
+  boulderFromM: 100,
+  owlW: 90,
   owlLowBottom: 40,
   owlLowTop: 180,
   owlMidBottom: 200,
   owlMidTop: 330,
   owlHighBottom: 340,
   owlHighTop: 470,
-  owlFromM: 400,
-  owlHighFromM: 600,
-  crevasseWMin: 120,
-  crevasseWMax: 240,
-  crevasseFromM: 300,
-  weightSpikes: 6,
-  weightBoulder: 2,
+  owlFromM: 140,
+  owlHighFromM: 280,
+  crevasseWMin: 80,
+  crevasseWMax: 80,
+  crevasseFromM: 100_000,
+  weightSpikes: 5,
+  weightBoulder: 4,
   weightOwlLow: 1,
-  weightOwlMid: 2,
-  weightOwlHigh: 1,
-  weightCrevasse: 2,
+  weightOwlMid: 3,
+  weightOwlHigh: 2,
+  weightCrevasse: 0,
   flakeChancePct: 50,
   flakeYMin: 60,
   flakeYMax: 260,
   flakeSize: 40,
   goldenOneIn: 25,
   pointsSpikes: 10,
-  pointsBoulder: 10,
+  pointsBoulder: 20,
   pointsOwl: 15,
   pointsCrevasse: 20,
   pointsNearMiss: 50,
@@ -136,7 +139,7 @@ export const DEFAULT_PARAMS: Params = Object.freeze({
 
 export interface Modifier {
   id: number;
-  key: "blizzard" | "owls" | "lowGravity" | "crevasses" | "speed" | "night";
+  key: "blizzard" | "owls" | "lowGravity" | "snowballs" | "speed" | "night";
   name: string;
   overrides: Partial<Record<ParamKey, number>>;
 }
@@ -147,11 +150,12 @@ export const MODIFIERS: readonly Modifier[] = Object.freeze([
     id: 1,
     key: "owls",
     name: "Owl Migration",
-    overrides: { weightOwlLow: 3, weightOwlMid: 6, weightOwlHigh: 3, owlFromM: 200, owlHighFromM: 300 },
+    overrides: { weightOwlLow: 2, weightOwlMid: 5, weightOwlHigh: 3, owlFromM: 60, owlHighFromM: 150 },
   },
-  { id: 2, key: "lowGravity", name: "Low Gravity", overrides: { gravity: 3, gravityHold: 1, gravityFast: 6 } },
-  { id: 3, key: "crevasses", name: "Crevasse Country", overrides: { weightCrevasse: 6, crevasseFromM: 100 } },
-  { id: 4, key: "speed", name: "Speed Week", overrides: { v0: 26, vMax: 32 } },
+  // Every jump floats: lower gravity, so holding adds nothing; a smaller kick keeps the peak near a full hold.
+  { id: 2, key: "lowGravity", name: "Low Gravity", overrides: { jumpV: 24, gravity: 1, gravityHold: 1, gravityFast: 4 } },
+  { id: 3, key: "snowballs", name: "Snowball Week", overrides: { weightSpikes: 3, weightBoulder: 6, boulderFromM: 40 } },
+  { id: 4, key: "speed", name: "Speed Week", overrides: { v0: 13, vMax: 26 } },
   { id: 5, key: "night", name: "Night Shift", overrides: { nearMissMax: 16 } },
 ] satisfies Modifier[]);
 
@@ -179,7 +183,7 @@ export interface Objective {
 
 export const OBJECTIVES: readonly Objective[] = Object.freeze([
   { id: 0, key: "owls", stat: "owls", target: 5 },
-  { id: 1, key: "crevasses", stat: "crevasses", target: 10 },
+  { id: 1, key: "bigSnowballs", stat: "boulders", target: 10 },
   { id: 2, key: "snowflakes", stat: "snowflakes", target: 40 },
   { id: 3, key: "points", stat: "points", target: 3000 },
   { id: 4, key: "nearStreak", stat: "bestNearStreak", target: 3 },

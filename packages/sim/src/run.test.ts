@@ -77,7 +77,7 @@ describe("stats and objectives", () => {
     points: 3_100,
     distanceM: 1_600,
     alive: false,
-    counters: { spikes: 1, boulders: 2, owls: 5, crevasses: 10, nearMisses: 6, bestNearStreak: 3, snowflakes: 40, golden: 1 },
+    counters: { spikes: 1, boulders: 10, owls: 5, crevasses: 0, nearMisses: 6, bestNearStreak: 3, snowflakes: 40, golden: 1 },
   };
 
   it("reads each objective's stat", () => {
