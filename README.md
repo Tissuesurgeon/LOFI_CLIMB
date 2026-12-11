@@ -1,51 +1,76 @@
 # Lofi's Climb
 
-Lofi the Yeti climbs 15 icy ledges. Each step is rolled on Sui testnet. The game is free. There is no wagering. It is a responsive browser game that can be installed on a phone's home screen.
+![Lofi running up the icy trail](docs/art/gameplay.png)
 
-## Try it in 2 minutes
+A free endless runner starring Lofi the Yeti, built on Sui for CLAY Hackathon III. Lofi climbs an icy mountain trail. Jump the rolling snowballs, duck the owls, and grab snowflakes. Every run is a deterministic simulation from one seed, so any run can be replayed exactly from its inputs. That is what lets Sui check a score instead of trusting it.
 
-1. Open the game link once it is deployed. Until then, run `pnpm --filter game dev`.
-2. Install Slush and switch it to Testnet.
-3. Get testnet SUI at https://faucet.sui.io. Testnet SUI has no value.
-4. Connect and sign in. Approve each step in the wallet.
-5. Cash out, then open Settings and On-chain proof. The Suiscan link is the transaction.
+It is a responsive browser game. It installs to a phone's home screen and practice plays offline. There is no wagering and nothing to pay for.
 
-On a phone with no wallet in the browser, use Open in Slush.
+## Play
 
-## Package
+- **Space / Up / tap:** jump. Hold for a higher jump.
+- **Down / swipe down:** duck. In the air it is a fast fall.
+- **Space / Enter / tap** after a crash: run again.
 
-Testnet package `0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8`.
+On a portrait phone the game shows big JUMP and DUCK buttons.
 
-- https://suiscan.xyz/testnet/object/0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8
-- https://suivision.xyz/package/0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8?network=testnet
+Practice needs no wallet: open the game and press Play. Your best and your last run's ghost stay on the device. "Race your best" replays your best run as a translucent Lofi beside you.
 
-## How to play
+## Points
 
-You have 3 runs a day, plus one when a streak reaches 3, plus one for each claimed daily mission. The extra runs stop at 3, so the day caps at 6. The day changes at 00:00 UTC.
+| What | Points |
+| --- | --- |
+| Distance | 1 per metre |
+| Small snowball | 10 |
+| Big snowball | 20 |
+| Owl (jump the low ones, duck the middle ones, stay down for the high ones) | 15 |
+| Near miss (a clearance of 12 units or less) | 50 × combo, combo up to 4 |
+| Snowflake / golden snowflake | 5 / 50 |
 
-Fifteen ledges. The avalanche chance, in parts per 10_000, is 100, 200, 300, 400, 500, 700, 900, 1200, 1500, 1900, 2500, 3300, 4500, 6000, 7500. Altitude in metres is 10, 12, 14, 16, 20, 24, 30, 36, 44, 54, 66, 80, 100, 125, 200. A successful step is golden 1 time in 20 and triples that ledge's altitude.
+The trail speeds up as you climb. Every 700 m the sky changes: day, dusk, night, blizzard.
 
-The badge tiers are Snow Pup, Ice Climber at a best of 200 m, and Summit Yeti at a best of 500 m.
+## The weekly challenge
+
+Each week (Monday 00:00 UTC) has one modifier and one objective, the same for every player:
+
+- **Modifiers:** Blizzard Week, Owl Migration, Low Gravity, Snowball Week, Speed Week, Night Shift.
+- **Objectives:** dodge 5 owls, clear 10 snowballs, collect 40 snowflakes, score 3,000, 3 near misses in a row, reach 1,500 m.
+
+Full rules and every number: [docs/rules-and-points.md](docs/rules-and-points.md). All numbers live in one table, [packages/sim/src/params.ts](packages/sim/src/params.ts).
+
+## Where Sui comes in
+
+The simulation in `packages/sim` (`@lofi/sim`) uses integers only: no floats, no clock, no `Math.random`. Its random numbers come from xorshift64 seeded by the run seed. The same seed and the same input log always give the same run and the same points. 240 golden vectors in `packages/sim/vectors/golden.json` pin this down.
+
+Ranked runs build on that. The run seed is drawn with `sui::random`, and the run plays locally. The input log is sent back to a Move module that replays it and checks the claimed points before the weekly leaderboard counts them. `scripts/vectors-to-move.ts` turns the golden vectors into Move tests, so the TypeScript and Move versions must agree.
+
+Status: the simulation, golden vectors and practice game are done. The ranked Move module is in progress on the `ranked-runs` branch. The testnet package below is the earlier ledge-climb version of this game.
+
+Testnet package `0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8` ([Suiscan](https://suiscan.xyz/testnet/object/0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8)).
+
+## Wallet
+
+Players connect their own wallet (Slush first, any Wallet Standard wallet works) and pay their own testnet gas. Testnet SUI has no value: get it at https://faucet.sui.io. The game never holds a key. On a phone with no wallet in the browser, use Open in Slush.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   player[Player wallet] --> game[apps/game]
+  game --> sim[packages/sim]
   game --> server[apps/server]
   game --> chain[Sui testnet]
   server --> chain
+  contracts[contracts Move] --> chain
 ```
 
-`contracts/` is the Move package. `packages/sdk` builds the transactions. The game never holds a key.
-
-## What Sui is doing
-
-`climb` is a private entry function. It creates its random generator inside the function. A transaction that calls it may only transfer or merge coins afterwards. The three outcomes write the same fields. A start and the first climb can share one transaction. Later climbs are each their own. Cash out can share a transaction with a mission claim and a badge claim. See [contracts/GAS.md](contracts/GAS.md).
-
-## Identity and custody
-
-The player signs a server-built message that names the domain, the address, and `sui:testnet`. The session is an HMAC token. Players pay their own testnet gas. A typical run is about 0.028 testnet SUI. Testnet SUI has no value.
+| Path | What it is |
+| --- | --- |
+| `apps/game` | Vite + React HUD and screens, Phaser 3 scene, PWA |
+| `packages/sim` | Deterministic integer simulation, course generator, input log codec |
+| `packages/sdk` | Transaction builders and chain reads |
+| `contracts` | Move package |
+| `apps/server` | Cloudflare Worker: wallet sign-in, indexer, crews, share links |
 
 ## Local dev
 
@@ -65,15 +90,15 @@ Node 22 and pnpm 11. `VITE_BURNER_WALLET=true` is for local development only.
 
 ## Testing
 
-`pnpm -r test` covers the sim, the SDK, the game, and the Worker. The sim tests re-simulate the golden vectors in `packages/sim/vectors/golden.json`. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
+`pnpm -r test` covers the sim (including the golden vectors), the SDK, the game and the Worker. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
 
 ## Ethics
 
-The game is free. There is no wagering and no pay-to-play. Runs are capped each day.
+The game is free. There is no wagering, no pay-to-play and nothing to purchase. Testnet SUI has no value.
 
-## Limits
+## Art
 
-This build is testnet only. A phone wallet depends on Open in Slush until the spike in [docs/wallet-spike.md](docs/wallet-spike.md) is filled in. Placeholder art is not the Lofi team's art. See [apps/game/ASSETS.md](apps/game/ASSETS.md).
+Lofi the Yeti belongs to the Lofi team. The art in this repo is not official Lofi art. See [apps/game/ASSETS.md](apps/game/ASSETS.md).
 
 ## License
 
