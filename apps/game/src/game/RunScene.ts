@@ -26,8 +26,11 @@ import {
 } from "./climbView.js";
 import { POSE_FILES, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
 import { LOFI_ANIM, animDisplayH, atlasRef, isAnimKey, selectAnim } from "./blenderAnim.js";
+import { atmosphereAt } from "./atmosphere.js";
 
 const SKY = 0xb7dff9;
+/** Share of the sky tint laid over the trail and Lofi, so hazards stay easy to read. */
+const FRONT_TINT = 0.4;
 /** The pose art has its soles on the bottom row; sink a little so they press into the snow. */
 const POSE_FOOT_SINK = 5;
 /**
@@ -100,6 +103,9 @@ export class RunScene extends Phaser.Scene {
   private shadow: Phaser.GameObjects.Graphics | null = null;
   private puffs: Phaser.GameObjects.Graphics | null = null;
   private snow: Phaser.GameObjects.Graphics | null = null;
+  /** Time-of-day wash over the sky and mountains, and a lighter one over the trail and Lofi. */
+  private skyTint: Phaser.GameObjects.Rectangle | null = null;
+  private frontTint: Phaser.GameObjects.Rectangle | null = null;
   private reduceMotion = false;
   private lastShakeTick = -1;
   private wasAirborne = false;
@@ -206,6 +212,10 @@ export class RunScene extends Phaser.Scene {
     this.scaleU = worldScale(this.lofiDisplayH, SIM_LOFI_H);
     this.far?.destroy();
     this.mid?.destroy();
+    this.skyTint?.destroy();
+    this.frontTint?.destroy();
+    this.skyTint = null;
+    this.frontTint = null;
     this.slope?.destroy(true);
     this.snow?.destroy();
     this.far = null;
@@ -235,6 +245,8 @@ export class RunScene extends Phaser.Scene {
     this.mid.setOrigin(0.5, 1);
     const midImg = this.textures.get("mid").getSourceImage() as HTMLImageElement;
     this.mid.setTileScale((this.H + 80) / midImg.height);
+
+    this.skyTint = this.add.rectangle(this.W / 2, this.H / 2, this.W, this.H, 0xffffff, 0);
 
     this.slope = this.add.container(this.lofiLeft, this.trailY);
     this.slope.setAngle(SLOPE_DEG);
@@ -281,6 +293,7 @@ export class RunScene extends Phaser.Scene {
     this.ghostTag.setOrigin(0.5, 1);
     this.ghostTag.setVisible(false);
 
+    this.frontTint = this.add.rectangle(this.W / 2, this.H / 2, this.W, this.H, 0xffffff, 0);
     this.snow = this.add.graphics();
   };
 
@@ -703,6 +716,9 @@ export class RunScene extends Phaser.Scene {
       this.mid.tilePositionX = worldX * 0.22;
       this.mid.tilePositionY = 0;
     }
+    const sky = atmosphereAt(worldX / 100);
+    this.skyTint?.setFillStyle(sky.color, sky.alpha);
+    this.frontTint?.setFillStyle(sky.color, sky.alpha * FRONT_TINT);
     // 1:1 with obstacle motion so Lofi does not slide over the snow.
     if (this.trail) this.trail.tilePositionX = worldX * this.scaleU;
   }

@@ -258,8 +258,15 @@ button {
   right: 2.6%;
   top: 6%;
   text-align: right;
-  /* The scene keeps snowflakes out of this corner; a soft glow keeps ink text readable. */
-  text-shadow: 0 0 6px rgba(204, 237, 254, 0.9);
+}
+
+/* A light halo keeps ink labels readable over snowballs and the dusk and night skies. */
+.hud-points,
+.challenge-label,
+.challenge-progress {
+  text-shadow:
+    0 0 3px rgb(255 255 255 / 95%),
+    0 0 8px rgb(255 255 255 / 80%);
 }
 
 .points-label {
