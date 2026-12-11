@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ACTION, clearWidth, jumpArc, speedAt, DEFAULT_PARAMS, Course, KIND, type Action } from "@lofi/sim";
 import {
+  practiceWeek,
+  weekPracticeSeed,
   calendarWeek,
   formatAltitude,
   formatPoints,
@@ -209,5 +211,25 @@ describe("calendarWeek", () => {
     expect(calendarWeek(weekOf(Date.UTC(2026, 0, 1)))).toBe(1);
     expect(calendarWeek(weekOf(Date.UTC(2027, 0, 1)))).toBe(53);
     expect(calendarWeek(weekOf(Date.UTC(2025, 11, 29)))).toBe(1);
+  });
+});
+
+describe("weekly practice course", () => {
+  it("keeps one modifier and objective for the whole week", async () => {
+    const { weekFromSeed } = await import("@lofi/sim");
+    for (const week of [0, 2_918, 2_919, 2_923]) {
+      const want = practiceWeek(week);
+      for (let i = 0; i < 5; i += 1) expect(weekFromSeed(weekPracticeSeed(week))).toEqual(want);
+    }
+  });
+
+  it("cycles through every modifier over six weeks", () => {
+    const mods = new Set([0, 1, 2, 3, 4, 5].map((w) => practiceWeek(100 + w).modifier));
+    expect(mods.size).toBe(6);
+  });
+
+  it("starts practice on this week's modifier", async () => {
+    const { weekOf } = await import("@lofi/sim");
+    expect(startPractice(0).modifier).toBe(practiceWeek(weekOf(Date.now())).modifier);
   });
 });

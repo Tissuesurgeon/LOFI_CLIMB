@@ -92,6 +92,26 @@ function randomSeed(): bigint {
 }
 
 /**
+ * This week's practice modifier and objective, the same for everyone all week.
+ * The seed decides both (`weekFromSeed`), so practice courses are drawn to match.
+ */
+export function practiceWeek(week: number): { modifier: number; objective: number } {
+  const w = Math.max(0, Math.floor(week));
+  return { modifier: w % MODIFIERS.length, objective: (w * 5 + 1) % OBJECTIVES.length };
+}
+
+/** A random course whose modifier and objective are this week's. About 36 draws on average. */
+export function weekPracticeSeed(week: number, draw: () => bigint = randomSeed): bigint {
+  const want = practiceWeek(week);
+  for (let i = 0; i < 10_000; i += 1) {
+    const seed = draw();
+    const got = weekFromSeed(seed);
+    if (seed !== 0n && got.modifier === want.modifier && got.objective === want.objective) return seed;
+  }
+  return draw();
+}
+
+/**
  * Practice feel. The canonical table starts at 22 units/tick so a full jump
  * can clear the wide obstacles in the rules. On screen that is already a
  * sprint. Practice starts at a jog (9 units/tick, 5.4 m/s) and gains 1
@@ -150,7 +170,7 @@ export function practiceParams(modifier: number): Params {
   };
 }
 
-export function startPractice(best: number, seed = randomSeed()): PracticeRun {
+export function startPractice(best: number, seed = weekPracticeSeed(weekOf(Date.now()))): PracticeRun {
   const week = weekOf(Date.now());
   const { modifier } = weekFromSeed(seed);
   const params = practiceParams(modifier);
