@@ -322,6 +322,24 @@ public(package) fun replay(p: &Params, seed: u64, log: &vector<u8>, max_ticks: u
     outcome(&s, p)
 }
 
+/// True when `replay` can read the whole log: every varint ends inside it and
+/// is at most 5 bytes. Checked before a log is stored, so a challenge's replay
+/// never aborts on it.
+public(package) fun log_ok(log: &vector<u8>): bool {
+    let len = log.length();
+    let mut i = 0;
+    let mut run = 0;
+    while (i < len) {
+        if (log[i] < 0x80) run = 0
+        else {
+            run = run + 1;
+            if (run >= MAX_VARINT_BYTES) return false;
+        };
+        i = i + 1;
+    };
+    run == 0
+}
+
 /// One unsigned LEB128 varint of at most 5 bytes, starting at `start`. Returns the value and the next index.
 fun read_varint(log: &vector<u8>, start: u64, len: u64): (u64, u64) {
     let mut value = 0;

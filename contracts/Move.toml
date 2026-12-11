@@ -1,5 +1,5 @@
 [package]
-name = "lofi_climb"
+name = "lofi_jump"
 edition = "2024"
 
 [dependencies]

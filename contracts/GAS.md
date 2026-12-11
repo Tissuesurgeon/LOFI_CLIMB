@@ -1,31 +1,29 @@
 # Gas
 
-Players pay their own testnet gas. Testnet SUI has no value. There is no sponsorship.
+Measured on a local network with Sui CLI 1.84.1 (`sui start`, then `sui client call --dry-run` or real calls), gas price 1,000 MIST. Testnet uses the same protocol rules. Re-check the figures on testnet after publishing.
 
-Measured on Sui testnet with CLI 1.84.1 (`sui client ptb --dry-run`). Gas price was 1_000 MIST. Every call's computation cost is the protocol minimum, 1_000_000 MIST. The figure a wallet budgets is the CLI's "estimated gas cost", which adds storage and a small buffer.
+## Replay (`sim::replay`)
 
-`sui move test --statistics` is not used here. That column is the scenario budget remainder, not the cost of a call.
+| Run | Ticks | Computation units | Per tick |
+| --- | --- | --- | --- |
+| Golden v019, Owl Migration, 6,074 points | 16,966 | 2,897,000 | 171 |
+| Golden v239, Night Shift, 6,026 points | 16,864 | 2,916,000 | 173 |
+| Golden v119, Night Shift, 6,047 points | 16,594 | 2,835,000 | 171 |
 
-## Costs
+A transaction may use at most 5,000,000 computation units. The run cap of 24,000 ticks (6 min 40 s) is about 4.15M units, so `challenge` can always replay a credited run.
 
-| Call | computationCost (MIST) | storageCost (MIST) | storageRebate (MIST) | estimated budget (MIST) |
-| --- | --- | --- | --- | --- |
-| `create_profile` | 1_000_000 | 7_356_800 | 1_611_039 | 7_745_761 |
-| `start_run` then transfer the run | 1_000_000 | 5_221_200 | 2_598_940 | 4_622_260 |
-| `start_run` + `climb` + transfer | 1_000_000 | 5_221_200 | 2_598_940 | 4_622_260 |
-| `climb` safe | 1_000_000 | 2_622_000 | 1_633_837 | 2_988_163 |
-| `climb` golden | 1_000_000 | 2_622_000 | 1_633_837 | 2_988_163 |
-| `climb` avalanche | 1_000_000 | 2_622_000 | 1_633_837 | 2_988_163 |
-| `cash_out` | 1_000_000 | 5_016_000 | 5_661_434 | 2_000_000 |
+A full replay on every save would cost a long run about 2.3 testnet SUI. That is why saving is optimistic and `challenge` does the replay.
 
-Safe and golden climbs were dry-run on the same live run (ledge 0, package `0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8`). Twelve samples included one golden and eleven safe steps. Computation, storage and rebate matched on every sample. An avalanche did not come up: ledge 0 is a 1 in 100 roll. The three branches write the same five fields and emit one event, so the avalanche row uses the same measured climb cost.
+## Ranked flow
 
-`cash_out` plus a mission or badge claim was not given its own dry run. Those claims add no randomness and no new object. Budget them like `cash_out`.
+| Call | Computation units | Storage paid | Storage refunded |
+| --- | --- | --- | --- |
+| `start_ranked` | 1,000 (the minimum) | about 13.7M MIST | about 8.5–12.2M MIST |
+| `submit_run`, 300-byte log | 1,000 | about 17.2M MIST | about 13.7–18.9M MIST |
+| `challenge`, short run, entry removed | 1,000 | about 11.9M MIST | about 17.2M MIST |
 
-## A typical run
+A ranked run (start plus save) costs about 0.01 testnet SUI net. A long challenge costs its replay, at about 172 units a tick.
 
-One batched `start_run` + first `climb`, seven more `climb`s, and one `cash_out`:
+## Why entries live in a Table
 
-`4_622_260 + 7 * 2_988_163 + 2_000_000 = 27_539_401` MIST, about **0.028 testnet SUI**.
-
-Testnet SUI has no value. `GAS_PER_STEP_MIST` in `@lofi/sdk` is `2_988_163`, the budgeted cost of one `climb`.
+Storage is charged on every object a transaction writes. If the 50 board entries and their logs (about 500 bytes each) sat inside `Game`, every start and save would rewrite about 25 KB and need about 0.2 testnet SUI of storage budget up front. `Game` keeps only the ranked list (player and score). Each player's entry and log is a dynamic field in `entries`, so a save writes one of them.

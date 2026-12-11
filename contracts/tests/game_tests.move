@@ -1,295 +1,320 @@
-#[test_only]
-module lofi_climb::game_tests;
+#[test_only, allow(deprecated_usage, implicit_const_copy)]
+module lofi_jump::game_tests;
 
-use lofi_climb::badge::{Self, BadgeArt};
-use lofi_climb::config::{Self, AdminCap, GameConfig};
-use lofi_climb::events::{Self, RunEnded};
-use lofi_climb::leaderboard::{Self, Leaderboard};
-use lofi_climb::profile::{Self, Profile, Registry};
-use lofi_climb::run;
-use sui::clock;
-use sui::event;
-use sui::object;
-use sui::test_scenario;
+use lofi_jump::game::{Self, Game, Run};
+use sui::clock::{Self, Clock};
+use sui::random::{Self, Random};
+use sui::test_scenario::{Self, Scenario};
 
-const PLAYER: address = @0xA11CE;
+const ADMIN: address = @0xAD;
+const ALICE: address = @0xA11CE;
+const BOB: address = @0xB0B;
+const CAROL: address = @0xCA201;
 
-fun setup(scenario: &mut sui::test_scenario::Scenario) {
-    config::init_for_testing(scenario.ctx());
-    badge::init_for_testing(scenario.ctx());
-    profile::init_for_testing(scenario.ctx());
-    leaderboard::init_for_testing(scenario.ctx());
+/// Tuesday of some week, well after the epoch.
+const T0: u64 = 1_765_843_200_000;
+/// Modifier 0 (Blizzard Week) and objective 3 (score 3,000 in one run).
+const WEEK_SEED: u64 = 3 << 16;
+
+// Golden vectors for modifier 0, from packages/sim/vectors/golden.json.
+const SHORT_SEED: u64 = 11400714819323198485;
+const SHORT_POINTS: u64 = 14;
+const SHORT_TICKS: u64 = 165;
+const MID_SEED: u64 = 4354685564936845354;
+const MID_POINTS: u64 = 542;
+const MID_TICKS: u64 = 1911;
+const MID_LOG: vector<u8> = x"840561b00261980361c40361880361d40261a00361bc0261f402618a033bbc0361e40161a00361900361bc0261";
+const LONG_SEED: u64 = 8709371129873690708;
+const LONG_POINTS: u64 = 3042;
+const LONG_TICKS: u64 = 7410;
+const LONG_LOG: vector<u8> = x"840561c80361900261940261c80261e80361840361940261900261a00361c40261bc0361840361b00261840361b002619a022bf003618a032bf80261980261b00261e40161f40161f40261940361c40761da062fb40261900261a80361e40761f2022b940361b6052ff003618802619a032fbc0261f40161cc0361e80261900361c80261f40161e80261a2022fca022fa6022f86022f8404619c0361d00361e002619c0361880361d80361dc0761940361";
+
+fun setup(): Scenario {
+    let mut s = test_scenario::begin(ADMIN);
+    game::init_for_testing(s.ctx());
+    s.next_tx(ADMIN);
+    {
+        let mut g = s.take_shared<Game>();
+        g.roll_for_testing(game::week_of(T0), WEEK_SEED);
+        test_scenario::return_shared(g);
+    };
+    s
 }
 
-fun profile_at(scenario: &mut sui::test_scenario::Scenario, at: u64) {
-    let cfg = scenario.take_shared<GameConfig>();
-    let lb = scenario.take_shared<Leaderboard>();
-    let mut registry = scenario.take_shared<Registry>();
-    let art = scenario.take_shared<BadgeArt>();
-    let mut clock = clock::create_for_testing(scenario.ctx());
-    clock.set_for_testing(at);
-    profile::create_profile(&mut registry, &art, &clock, scenario.ctx());
-    clock::destroy_for_testing(clock);
-    test_scenario::return_shared(registry);
-    test_scenario::return_shared(art);
-    test_scenario::return_shared(cfg);
-    test_scenario::return_shared(lb);
+/// A clock at `ms`, or at the test clock's time if that is later: each
+/// `next_tx` moves the test clock on a little, and it never goes back.
+fun clock_at(s: &mut Scenario, ms: u64): Clock {
+    let now = clock::borrow().timestamp_ms();
+    let mut c = clock::create_for_testing(s.ctx());
+    c.set_for_testing(if (ms > now) ms else now);
+    c
 }
 
-fun cash(
-    cfg: &GameConfig,
-    lb: &mut Leaderboard,
-    profile: &mut Profile,
-    run: lofi_climb::run::Run,
-    at: u64,
-    ctx: &mut sui::tx_context::TxContext,
-) {
-    let mut clock = clock::create_for_testing(ctx);
-    clock.set_for_testing(at);
-    run::cash_out(cfg, run, profile, lb, &clock, ctx);
-    clock::destroy_for_testing(clock);
+fun play_ms(ticks: u64): u64 { ticks * 1000 / 60 }
+
+/// `who` saves a run with this seed, log and claim, an hour after it started:
+/// longer than any test run plays, and the test clock never goes back.
+fun submit(s: &mut Scenario, who: address, seed: u64, log: vector<u8>, points: u64, ticks: u64, met: bool) {
+    s.next_tx(who);
+    let mut g = s.take_shared<Game>();
+    let run = g.run_for_testing(seed, T0, s.ctx());
+    let c = clock_at(s, T0 + 3_600_000);
+    g.submit_run(run, log, points, ticks, met, &c);
+    c.destroy_for_testing();
+    test_scenario::return_shared(g);
+}
+
+fun challenge(s: &mut Scenario, who: address, player: address) {
+    s.next_tx(who);
+    let mut g = s.take_shared<Game>();
+    g.challenge(player, s.ctx());
+    test_scenario::return_shared(g);
+}
+
+fun entries(s: &mut Scenario): vector<address> {
+    s.next_tx(ADMIN);
+    let g = s.take_shared<Game>();
+    let mut out = vector[];
+    let mut i = 0;
+    while (i < g.entry_count()) {
+        let (player, _, _, _, _) = g.entry_at(i);
+        out.push_back(player);
+        i = i + 1;
+    };
+    test_scenario::return_shared(g);
+    out
+}
+
+fun score_of(s: &mut Scenario, i: u64): u64 {
+    s.next_tx(ADMIN);
+    let g = s.take_shared<Game>();
+    let (_, score, _, _, _) = g.entry_at(i);
+    test_scenario::return_shared(g);
+    score
 }
 
 #[test]
-fun avalanche_banks_nothing_and_a_live_run_banks_its_altitude() {
-    let at = 10 * config::day_ms();
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    profile_at(&mut scenario, at);
-    scenario.next_tx(PLAYER);
+fun start_ranked_rolls_the_week_and_gives_a_run() {
+    let mut s = test_scenario::begin(@0x0);
+    game::init_for_testing(s.ctx());
+    random::create_for_testing(s.ctx());
+    s.next_tx(@0x0);
     {
-        let mut profile = scenario.take_from_sender<Profile>();
-        let cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let dead = run::mint_for_testing(object::id(&profile), 0, 4, 80, false, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, dead, at, scenario.ctx());
-        assert!(profile::best_altitude(&profile) == 0);
-        let live = run::mint_for_testing(object::id(&profile), 0, 4, 80, true, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, live, at, scenario.ctx());
-        assert!(profile::best_altitude(&profile) == 80);
-        assert!(profile::best_ledge(&profile) == 4);
-        test_scenario::return_to_sender(&scenario, profile);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
+        let mut r = s.take_shared<Random>();
+        r.update_randomness_state_for_testing(0, x"1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F1F", s.ctx());
+        test_scenario::return_shared(r);
     };
-    let ended = event::events_by_type<RunEnded>();
-    assert!(events::run_ended_banked(&ended[0]) == 0);
-    assert!(events::run_ended_avalanche(&ended[0]));
-    assert!(events::run_ended_banked(&ended[1]) == 80);
-    scenario.end();
+    s.next_tx(ALICE);
+    {
+        let mut g = s.take_shared<Game>();
+        let r = s.take_shared<Random>();
+        let c = clock_at(&mut s, T0);
+        game::start_ranked_for_testing(&mut g, &r, &c, s.ctx());
+        assert!(g.week() == game::week_of(T0));
+        assert!(g.modifier() < 6 && g.objective() < 6);
+        c.destroy_for_testing();
+        test_scenario::return_shared(g);
+        test_scenario::return_shared(r);
+    };
+    s.next_tx(ALICE);
+    {
+        let run = s.take_from_sender<Run>();
+        assert!(run.run_week() == game::week_of(T0));
+        s.return_to_sender(run);
+    };
+    s.end();
 }
 
 #[test]
-fun near_best_is_exactly_one_ledge_under() {
-    let at = 10 * config::day_ms();
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    profile_at(&mut scenario, at);
-    scenario.next_tx(PLAYER);
-    {
-        let mut profile = scenario.take_from_sender<Profile>();
-        let cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let best = run::mint_for_testing(object::id(&profile), 0, 8, 100, true, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, best, at, scenario.ctx());
-        let close = run::mint_for_testing(object::id(&profile), 0, 7, 90, false, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, close, at, scenario.ctx());
-        let far = run::mint_for_testing(object::id(&profile), 0, 6, 70, false, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, far, at, scenario.ctx());
-        test_scenario::return_to_sender(&scenario, profile);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
-    };
-    let ended = event::events_by_type<RunEnded>();
-    assert!(events::run_ended_near_best(&ended[1]));
-    assert!(!events::run_ended_near_best(&ended[2]));
-    scenario.end();
+fun an_honest_entry_survives_a_challenge_attempt_untouched() {
+    let mut s = setup();
+    submit(&mut s, ALICE, MID_SEED, MID_LOG, MID_POINTS, MID_TICKS, false);
+    assert!(entries(&mut s) == vector[ALICE]);
+    assert!(score_of(&mut s, 0) == MID_POINTS);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::EEntryHonest)]
+fun challenging_an_honest_entry_aborts() {
+    let mut s = setup();
+    submit(&mut s, ALICE, MID_SEED, MID_LOG, MID_POINTS, MID_TICKS, false);
+    challenge(&mut s, BOB, ALICE);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::EEntryHonest)]
+fun an_honest_objective_claim_survives() {
+    let mut s = setup();
+    submit(&mut s, ALICE, LONG_SEED, LONG_LOG, LONG_POINTS, LONG_TICKS, true);
+    assert!(score_of(&mut s, 0) == LONG_POINTS + 500);
+    challenge(&mut s, BOB, ALICE);
+    s.end();
 }
 
 #[test]
-fun leaderboard_keeps_ten_sorted_entries_one_per_player() {
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    {
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let players = vector[
-            @0x1, @0x2, @0x3, @0x4, @0x5, @0x6, @0x7, @0x8, @0x9, @0xA, @0xB, @0xC,
-        ];
-        let mut i = 0;
-        while (i < 12) {
-            leaderboard::submit(&mut lb, players[i], (i + 1) * 10, 1);
-            i = i + 1;
-        };
-        leaderboard::submit(&mut lb, @0x1, 5, 1);
-        leaderboard::submit(&mut lb, @0xC, 200, 9);
-        assert!(leaderboard::len(&lb) == 10);
-        assert!(leaderboard::player_at(&lb, 0) == @0xC);
-        assert!(leaderboard::altitude_at(&lb, 0) == 200);
-        let mut seen = false;
-        i = 0;
-        while (i < 10) {
-            if (leaderboard::player_at(&lb, i) == @0x1) seen = true;
-            i = i + 1;
-        };
-        assert!(!seen);
-        test_scenario::return_shared(lb);
-    };
-    scenario.end();
+fun inflated_points_are_removed_by_a_challenge() {
+    let mut s = setup();
+    submit(&mut s, BOB, SHORT_SEED, vector[], SHORT_POINTS, SHORT_TICKS, false);
+    submit(&mut s, ALICE, MID_SEED, MID_LOG, MID_POINTS * 10, MID_TICKS, false);
+    assert!(entries(&mut s) == vector[ALICE, BOB]);
+    challenge(&mut s, CAROL, ALICE);
+    assert!(entries(&mut s) == vector[BOB]);
+    s.end();
 }
 
 #[test]
-fun queued_odds_apply_only_when_the_season_rolls() {
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    {
-        let cap = scenario.take_from_sender<AdminCap>();
-        let mut cfg = scenario.take_shared<GameConfig>();
-        assert!(config::points_at(&cfg, 0) == 10);
-        config::queue_odds(
-            &cap,
-            &mut cfg,
-            vector[100, 200, 300, 400, 500, 700, 900, 1200, 1500, 1900, 2500, 3300, 4500, 6000, 7500],
-            vector[11, 12, 14, 16, 20, 24, 30, 36, 44, 54, 66, 80, 100, 125, 200],
-        );
-        assert!(config::points_at(&cfg, 0) == 10);
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let mut clock = clock::create_for_testing(scenario.ctx());
-        clock.set_for_testing(1_000_000_000);
-        leaderboard::roll_season(&mut cfg, &mut lb, &clock);
-        assert!(config::points_at(&cfg, 0) == 11);
-        assert!(config::season(&cfg) == 1);
-        clock::destroy_for_testing(clock);
-        test_scenario::return_to_sender(&scenario, cap);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
-    };
-    scenario.end();
+fun a_false_objective_claim_is_removed() {
+    let mut s = setup();
+    // 542 points do not meet "score 3,000 in one run".
+    submit(&mut s, ALICE, MID_SEED, MID_LOG, MID_POINTS, MID_TICKS, true);
+    challenge(&mut s, BOB, ALICE);
+    assert!(entries(&mut s) == vector[]);
+    s.end();
 }
 
 #[test]
-#[expected_failure(abort_code = lofi_climb::config::ESeasonNotOver)]
-fun roll_season_aborts_before_seven_days() {
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    {
-        let mut cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let mut clock = clock::create_for_testing(scenario.ctx());
-        clock.set_for_testing(1_000_000_000);
-        leaderboard::roll_season(&mut cfg, &mut lb, &clock);
-        leaderboard::roll_season(&mut cfg, &mut lb, &clock);
-        clock::destroy_for_testing(clock);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
-    };
-    scenario.end();
+fun a_log_that_does_not_match_the_seed_is_removed() {
+    let mut s = setup();
+    // The long run's inputs on the mid run's course.
+    submit(&mut s, ALICE, MID_SEED, LONG_LOG, LONG_POINTS, LONG_TICKS, false);
+    challenge(&mut s, BOB, ALICE);
+    assert!(entries(&mut s) == vector[]);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::ENoEntry)]
+fun challenging_a_player_with_no_entry_aborts() {
+    let mut s = setup();
+    challenge(&mut s, BOB, ALICE);
+    s.end();
 }
 
 #[test]
-fun roll_season_works_after_seven_days() {
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    {
-        let mut cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let mut clock = clock::create_for_testing(scenario.ctx());
-        clock.set_for_testing(1_000_000_000);
-        leaderboard::roll_season(&mut cfg, &mut lb, &clock);
-        clock.increment_for_testing(config::week_ms());
-        leaderboard::roll_season(&mut cfg, &mut lb, &clock);
-        assert!(config::season(&cfg) == 2);
-        assert!(leaderboard::season(&lb) == 2);
-        clock::destroy_for_testing(clock);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
-    };
-    scenario.end();
+fun the_board_keeps_each_players_best_highest_first() {
+    let mut s = setup();
+    submit(&mut s, ALICE, SHORT_SEED, vector[], SHORT_POINTS, SHORT_TICKS, false);
+    submit(&mut s, BOB, MID_SEED, MID_LOG, MID_POINTS, MID_TICKS, false);
+    assert!(entries(&mut s) == vector[BOB, ALICE]);
+    submit(&mut s, ALICE, LONG_SEED, LONG_LOG, LONG_POINTS, LONG_TICKS, false);
+    assert!(entries(&mut s) == vector[ALICE, BOB]);
+    // A worse run does not replace a better one.
+    submit(&mut s, ALICE, SHORT_SEED, vector[], SHORT_POINTS, SHORT_TICKS, false);
+    assert!(entries(&mut s) == vector[ALICE, BOB]);
+    assert!(score_of(&mut s, 0) == LONG_POINTS);
+    s.end();
 }
 
 #[test]
-fun badge_upgrades_at_200_and_500_and_not_twice() {
-    let at = 10 * config::day_ms();
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    profile_at(&mut scenario, at);
-    scenario.next_tx(PLAYER);
-    {
-        let mut profile = scenario.take_from_sender<Profile>();
-        let cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let art = scenario.take_shared<BadgeArt>();
-        let first = run::mint_for_testing(object::id(&profile), 0, 10, 200, true, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, first, at, scenario.ctx());
-        profile::claim_badge_upgrade(&art, &mut profile);
-        assert!(profile::tier(&profile) == 1);
-        let second = run::mint_for_testing(object::id(&profile), 0, 14, 500, true, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, second, at, scenario.ctx());
-        profile::claim_badge_upgrade(&art, &mut profile);
-        assert!(profile::tier(&profile) == 2);
-        test_scenario::return_to_sender(&scenario, profile);
-        test_scenario::return_shared(art);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
+fun the_board_holds_fifty_and_drops_the_lowest() {
+    let mut s = setup();
+    let mut i = 0;
+    while (i < 50) {
+        // Scores 100..149; challenges are not run, so claims need not replay.
+        submit(&mut s, sui::address::from_u256((1000 + i) as u256), SHORT_SEED, vector[], 100 + i, SHORT_TICKS, false);
+        i = i + 1;
     };
-    scenario.end();
+    submit(&mut s, ALICE, SHORT_SEED, vector[], 50, SHORT_TICKS, false);
+    assert!(entries(&mut s).length() == 50);
+    assert!(!entries(&mut s).contains(&ALICE));
+    submit(&mut s, BOB, SHORT_SEED, vector[], 500, SHORT_TICKS, false);
+    let board = entries(&mut s);
+    assert!(board.length() == 50 && board[0] == BOB);
+    assert!(score_of(&mut s, 49) == 101);
+    s.end();
 }
 
 #[test]
-#[expected_failure(abort_code = lofi_climb::config::ENoUpgrade)]
-fun second_badge_claim_at_the_same_tier_aborts() {
-    let at = 10 * config::day_ms();
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    profile_at(&mut scenario, at);
-    scenario.next_tx(PLAYER);
-    {
-        let mut profile = scenario.take_from_sender<Profile>();
-        let cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let art = scenario.take_shared<BadgeArt>();
-        let run = run::mint_for_testing(object::id(&profile), 0, 10, 200, true, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, run, at, scenario.ctx());
-        profile::claim_badge_upgrade(&art, &mut profile);
-        profile::claim_badge_upgrade(&art, &mut profile);
-        test_scenario::return_to_sender(&scenario, profile);
-        test_scenario::return_shared(art);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
-    };
-    scenario.end();
+fun a_run_from_last_week_is_not_ranked() {
+    let mut s = setup();
+    s.next_tx(ALICE);
+    let mut g = s.take_shared<Game>();
+    let run = g.run_for_testing(MID_SEED, T0, s.ctx());
+    // Saved a week later.
+    let c = clock_at(&mut s, T0 + 7 * 86_400_000);
+    g.submit_run(run, MID_LOG, MID_POINTS, MID_TICKS, false, &c);
+    assert!(g.entry_count() == 0);
+    c.destroy_for_testing();
+    test_scenario::return_shared(g);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::ETooFast)]
+fun a_run_saved_faster_than_it_plays_aborts() {
+    let mut s = setup();
+    s.next_tx(ALICE);
+    let mut g = s.take_shared<Game>();
+    let run = g.run_for_testing(MID_SEED, T0, s.ctx());
+    let c = clock_at(&mut s, T0 + play_ms(MID_TICKS) - 2_001);
+    g.submit_run(run, MID_LOG, MID_POINTS, MID_TICKS, false, &c);
+    abort 0
 }
 
 #[test]
-fun a_run_from_an_old_season_gets_no_board_credit() {
-    let mut scenario = test_scenario::begin(PLAYER);
-    setup(&mut scenario);
-    scenario.next_tx(PLAYER);
-    profile_at(&mut scenario, 10 * config::day_ms());
-    scenario.next_tx(PLAYER);
+fun two_seconds_of_slack_is_allowed() {
+    let mut s = setup();
+    s.next_tx(ALICE);
+    let mut g = s.take_shared<Game>();
+    let run = g.run_for_testing(MID_SEED, T0, s.ctx());
+    let c = clock_at(&mut s, T0 + play_ms(MID_TICKS) - 2_000);
+    g.submit_run(run, MID_LOG, MID_POINTS, MID_TICKS, false, &c);
+    assert!(g.entry_count() == 1);
+    c.destroy_for_testing();
+    test_scenario::return_shared(g);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::ETooLong)]
+fun a_run_past_the_tick_cap_aborts() {
+    let mut s = setup();
+    submit(&mut s, ALICE, SHORT_SEED, vector[], 10, 24_001, false);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::ELogInvalid)]
+fun an_unreadable_log_aborts() {
+    let mut s = setup();
+    // A varint that never ends.
+    submit(&mut s, ALICE, SHORT_SEED, x"8080", 10, SHORT_TICKS, false);
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::ELogInvalid)]
+fun a_six_byte_varint_aborts() {
+    let mut s = setup();
+    submit(&mut s, ALICE, SHORT_SEED, x"80808080807f", 10, SHORT_TICKS, false);
+    s.end();
+}
+
+#[test]
+fun a_five_byte_varint_is_readable() {
+    let mut s = setup();
+    submit(&mut s, ALICE, SHORT_SEED, x"808080807f", 10, SHORT_TICKS, false);
+    // It is accepted, so a challenge can replay it (and removes the false claim).
+    challenge(&mut s, BOB, ALICE);
+    assert!(entries(&mut s) == vector[]);
+    s.end();
+}
+
+#[test]
+fun a_new_week_clears_the_board() {
+    let mut s = setup();
+    submit(&mut s, ALICE, MID_SEED, MID_LOG, MID_POINTS, MID_TICKS, false);
+    s.next_tx(ADMIN);
     {
-        let mut cfg = scenario.take_shared<GameConfig>();
-        let mut lb = scenario.take_shared<Leaderboard>();
-        let mut clock = clock::create_for_testing(scenario.ctx());
-        clock.set_for_testing(1_000_000_000);
-        leaderboard::roll_season(&mut cfg, &mut lb, &clock);
-        clock::destroy_for_testing(clock);
-        let mut profile = scenario.take_from_sender<Profile>();
-        let stale = run::mint_for_testing(object::id(&profile), 0, 5, 120, true, 0, false, scenario.ctx());
-        cash(&cfg, &mut lb, &mut profile, stale, 1_000_000_000, scenario.ctx());
-        assert!(leaderboard::len(&lb) == 0);
-        assert!(profile::season_altitude(&profile) == 0);
-        assert!(profile::best_altitude(&profile) == 120);
-        test_scenario::return_to_sender(&scenario, profile);
-        test_scenario::return_shared(cfg);
-        test_scenario::return_shared(lb);
+        let mut g = s.take_shared<Game>();
+        g.roll_for_testing(game::week_of(T0) + 1, 7);
+        assert!(g.entry_count() == 0 && g.modifier() == 1);
+        test_scenario::return_shared(g);
     };
-    scenario.end();
+    s.end();
+}
+
+#[test, expected_failure(abort_code = game::EBadParams)]
+fun set_params_rejects_a_short_table() {
+    let mut s = setup();
+    s.next_tx(ADMIN);
+    let cap = s.take_from_sender<game::AdminCap>();
+    let mut g = s.take_shared<Game>();
+    game::set_params(&cap, &mut g, vector[1, 2, 3], vector[]);
+    abort 0
 }
