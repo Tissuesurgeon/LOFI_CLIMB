@@ -49,9 +49,9 @@ describe("browser device", () => {
   it("vibrates with the pattern table and copies a link when sharing is missing", async () => {
     const browser = host();
     const device = createBrowserDevice(browser);
-    device.haptic("ledgeLight");
-    device.haptic("avalanche");
-    expect(browser.vibrated).toEqual([HAPTIC_PATTERNS.ledgeLight, HAPTIC_PATTERNS.avalanche]);
+    device.haptic("select");
+    device.haptic("crash");
+    expect(browser.vibrated).toEqual([HAPTIC_PATTERNS.select, HAPTIC_PATTERNS.crash]);
     let copied = "";
     browser.navigator.clipboard = { writeText: async (value) => { copied = value; } };
     const result = await device.share({ title: "Lofi's Climb", text: "Beat this", url: "https://game.example/?ghost=abcd1234" });

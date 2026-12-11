@@ -1,24 +1,12 @@
-export type HapticKind =
-  | "ledgeLight"
-  | "ledgeMedium"
-  | "ledgeHeavy"
-  | "crack"
-  | "golden"
-  | "avalanche"
-  | "nearMiss"
-  | "cashOut"
-  | "select";
+export type HapticKind = "select" | "nearMiss" | "flake" | "golden" | "milestone" | "crash";
 
 export const HAPTIC_PATTERNS: Record<HapticKind, number[]> = {
-  ledgeLight: [10],
-  ledgeMedium: [20],
-  ledgeHeavy: [35],
-  crack: [15, 30, 15],
-  golden: [20, 40, 20, 40, 60],
-  avalanche: [80, 40, 120],
-  nearMiss: [30, 60, 30],
-  cashOut: [25, 50, 25],
   select: [8],
+  nearMiss: [14],
+  flake: [6],
+  golden: [20, 40, 20, 40, 60],
+  milestone: [10, 30, 10],
+  crash: [60, 40, 120],
 };
 
 export interface Device {

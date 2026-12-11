@@ -54,7 +54,7 @@ export function createBrowserDevice(host: BrowserHost): Device {
         try {
           host.localStorage.setItem(key, value);
         } catch {
-          // Private mode can reject storage. The climb still runs.
+          // Private mode can reject storage. Practice still runs.
         }
       },
     },

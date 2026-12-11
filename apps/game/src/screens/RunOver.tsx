@@ -1,0 +1,60 @@
+import { formatPoints, type PracticeSnapshot } from "../game/practice.js";
+import { t } from "../i18n/index.js";
+
+export function RunOver(props: {
+  snap: PracticeSnapshot;
+  best: number;
+  newBest: boolean;
+  rank: number | null;
+  onAgain: () => void;
+  onShare: () => void;
+  /** Present when a ghost of the best run is saved. */
+  onRace?: () => void;
+  touch?: boolean;
+}) {
+  const c = props.snap.counters;
+  const obstacles = c.spikes + c.boulders + c.owls + c.crevasses;
+  const under = props.best > props.snap.points ? props.best - props.snap.points : 0;
+  const target = String(props.snap.objectiveTarget);
+  const rest = props.snap.objectiveLabel.startsWith(target)
+    ? props.snap.objectiveLabel.slice(target.length).trim()
+    : props.snap.objectiveLabel;
+  return (
+    <section className="panel run-over" role="dialog" aria-label="Run over">
+      <h2>RUN OVER</h2>
+      <p className="run-over-score">{formatPoints(props.snap.points)}</p>
+      <p className="run-over-points-label">{t("points")}</p>
+      <p className="run-over-break">
+        <span>Distance {props.snap.distanceM.toLocaleString()}</span>
+        <span>Obstacles {obstacles}</span>
+        <span>Near misses {c.nearMisses}</span>
+        <span>Snowflakes {c.snowflakes}</span>
+      </p>
+      {props.newBest ? <p className="run-over-banner">{t("newBest")}</p> : null}
+      {!props.newBest && under > 0 && under <= Math.max(50, Math.ceil(props.best * 0.05)) ? (
+        <p className="run-over-banner">
+          {t("nearMiss")} {under} pts from your week best
+        </p>
+      ) : null}
+      <p className="run-over-rank">
+        Week {props.snap.week % 100}
+        {props.rank ? ` rank #${props.rank}` : ""}
+        <br />
+        {props.snap.modifierName}: {props.snap.objectiveProgress}/{props.snap.objectiveTarget} {rest}
+      </p>
+      <button type="button" className="primary-btn" onClick={props.onAgain}>
+        {props.touch ? t("tapToRunAgain") : `${t("runAgain")} (Space)`}
+      </button>
+      <div className="run-over-row">
+        {props.onRace ? (
+          <button type="button" className="secondary-btn" onClick={props.onRace}>
+            {t("raceBest")}
+          </button>
+        ) : null}
+        <button type="button" className="secondary-btn" onClick={props.onShare}>
+          {t("shareGhost")}
+        </button>
+      </div>
+    </section>
+  );
+}

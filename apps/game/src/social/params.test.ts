@@ -9,9 +9,10 @@ describe("launch params and layout", () => {
   });
 
   it("fits a portrait stage at phone, tablet and desktop widths", () => {
-    expect(layoutFor(360)).toEqual({ stage: 360, side: false, scrollsSideways: false });
-    expect(layoutFor(768)).toEqual({ stage: 480, side: false, scrollsSideways: false });
-    expect(layoutFor(1280)).toEqual({ stage: 480, side: true, scrollsSideways: false });
-    expect(layoutFor(320).scrollsSideways).toBe(false);
+    expect(layoutFor(360, 800).touchControls).toBe(true);
+    expect(layoutFor(768, 1024).touchControls).toBe(true);
+    expect(layoutFor(1280, 720).side).toBe(true);
+    expect(layoutFor(1920, 1080).touchControls).toBe(false);
+    expect(layoutFor(320, 568).scrollsSideways).toBe(false);
   });
 });

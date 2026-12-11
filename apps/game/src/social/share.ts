@@ -12,7 +12,20 @@ export async function shareClimb(input: {
   const card = await input.post();
   return input.share({
     title: "Lofi's Climb",
-    text: `I reached ledge ${input.ledge}. Can you beat my ghost?`,
+    text: `I scored ${input.ledge} points. Can you beat my ghost?`,
     url: card.url,
+  });
+}
+
+/** Share a practice ghost from a local score, without the server. */
+export async function sharePractice(input: {
+  points: number;
+  url: string;
+  share: Device["share"];
+}): Promise<"shared" | "copied" | "failed"> {
+  return input.share({
+    title: "Lofi's Climb",
+    text: `I scored ${input.points} points in practice. Can you beat my ghost?`,
+    url: input.url,
   });
 }

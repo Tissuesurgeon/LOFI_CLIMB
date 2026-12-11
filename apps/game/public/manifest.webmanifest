@@ -3,7 +3,7 @@
   "short_name": "Lofi's Climb",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1B2A4A",
-  "theme_color": "#1B2A4A",
+  "background_color": "#B7DFF9",
+  "theme_color": "#B7DFF9",
   "icons": [{ "src": "/logo-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any maskable" }]
 }

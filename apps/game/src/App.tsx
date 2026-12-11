@@ -1,0 +1,710 @@
+import { weekOf } from "@lofi/sim";
+import Phaser from "phaser";
+import { useEffect, useRef, useState } from "react";
+import type { Device, HapticKind } from "./device/types.js";
+import { GameAudio } from "./game/audio.js";
+import { GhostRunner } from "./game/ghost.js";
+import { InputQueue } from "./game/inputQueue.js";
+import { RunScene } from "./game/RunScene.js";
+import {
+  finishPractice,
+  liveRank,
+  parseRuns,
+  PRACTICE_BEST_KEY,
+  PRACTICE_GHOST_KEY,
+  rememberRun,
+  RUNS_KEY,
+  seedStoredRuns,
+  weekBoard,
+  snapshotOf,
+  startPractice,
+  tickPractice,
+  type PracticeGhost,
+  type PracticeRun,
+  type PracticeRunRecord,
+  type PracticeSnapshot,
+} from "./game/practice.js";
+import { popText, type RunEvent } from "./game/runEvents.js";
+import { dueTip } from "./game/tips.js";
+import {
+  defaultSettings,
+  parseSettings,
+  parseTips,
+  SETTINGS_KEY,
+  TIPS_KEY,
+  type Settings as SettingsValue,
+  type TipKey,
+} from "./game/settings.js";
+import { t } from "./i18n/index.js";
+import { Board } from "./screens/Board.js";
+import { GameShell } from "./screens/GameShell.js";
+import { Hud, type Pop } from "./screens/Hud.js";
+import { Countdown, PauseCard } from "./screens/PauseCard.js";
+import { RunOver } from "./screens/RunOver.js";
+import { Settings } from "./screens/Settings.js";
+import { StartScreen } from "./screens/StartScreen.js";
+import { WalletButton } from "./screens/WalletButton.js";
+import { sharePractice } from "./social/share.js";
+import { readLaunchParams } from "./social/params.js";
+
+type Mode = "start" | "play" | "over";
+
+// Capture before App's mount effect strips launch params from the URL.
+const DEMO =
+  typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
+
+const TICK_MS = 1000 / 60;
+const RESTART_GUARD_MS = 300;
+const COUNTDOWN_MS = 1500;
+const POP_MS = 900;
+const MAX_POPS = 5;
+const TIP_MS = 2400;
+
+const DEMO_POP: Pop = { id: -1, text: "+50 near miss", x: 0.5, y: 0.32, tone: "near" };
+
+function seedFromLocation(): bigint | undefined {
+  if (typeof window === "undefined") return undefined;
+  const seedQ = new URLSearchParams(window.location.search).get("seed");
+  return seedQ && /^[0-9]+$/.test(seedQ) ? BigInt(seedQ) : undefined;
+}
+
+function hapticFor(e: RunEvent): HapticKind | null {
+  switch (e.type) {
+    case "nearMiss":
+      return "nearMiss";
+    case "flake":
+      return e.golden ? "golden" : "flake";
+    case "milestone":
+      return "milestone";
+    case "crash":
+      return "crash";
+    default:
+      return null;
+  }
+}
+
+function toneFor(e: RunEvent): Pop["tone"] {
+  if (e.type === "nearMiss") return "near";
+  if (e.type === "flake" && e.golden) return "gold";
+  if (e.type === "milestone") return "milestone";
+  return "plain";
+}
+
+function tipText(key: TipKey, touch: boolean): string {
+  if (key === "big") return t("tipBig");
+  if (key === "owlLow") return t("tipOwlLow");
+  if (key === "owlMid") return touch ? t("tipOwlMidTouch") : t("tipOwlMidKeys");
+  return t("tipOwlHigh");
+}
+
+export function App(props: { device: Device }) {
+  const { device } = props;
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const gameRef = useRef<Phaser.Game | null>(null);
+  const sceneRef = useRef<RunScene | null>(null);
+  const runRef = useRef<PracticeRun | null>(null);
+  const ghostRunRef = useRef<GhostRunner | null>(null);
+  const queueRef = useRef(new InputQueue());
+  const audioRef = useRef<GameAudio | null>(null);
+  if (!audioRef.current) audioRef.current = new GameAudio();
+  const overAtRef = useRef(0);
+  const snapRef = useRef<PracticeSnapshot | null>(null);
+  const pausedRef = useRef(false);
+  const countdownUntilRef = useRef(0);
+  const prevPosRef = useRef({ x: 0, y: 0 });
+  const popIdRef = useRef(0);
+  const tipsSeenRef = useRef<Set<TipKey>>(new Set());
+  const tipTimerRef = useRef(0);
+  const [mode, setMode] = useState<Mode>("start");
+  const [snap, setSnap] = useState<PracticeSnapshot | null>(null);
+  const [best, setBest] = useState(0);
+  const [newBest, setNewBest] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [flashPoints, setFlashPoints] = useState(false);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const [touch, setTouch] = useState(false);
+  const [ghost, setGhost] = useState<PracticeGhost | null>(null);
+  const [runs, setRuns] = useState<PracticeRunRecord[]>([]);
+  const [pops, setPops] = useState<Pop[]>(DEMO ? [DEMO_POP] : []);
+  const [tip, setTip] = useState<string | null>(null);
+  const [settings, setSettings] = useState<SettingsValue>(() => defaultSettings(device.reducedMotion()));
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const touchRef = useRef(touch);
+  touchRef.current = touch;
+
+  useEffect(() => {
+    if (snap) return;
+    // The week on the start screen is the course Play will run.
+    if (!runRef.current) runRef.current = startPractice(best, seedFromLocation());
+    setSnap(snapshotOf(runRef.current));
+  }, [snap, best]);
+
+  useEffect(() => {
+    void Promise.all([
+      device.storage.get(PRACTICE_BEST_KEY),
+      device.storage.get(PRACTICE_GHOST_KEY),
+      device.storage.get(RUNS_KEY),
+      device.storage.get(SETTINGS_KEY),
+      device.storage.get(TIPS_KEY),
+    ]).then(([bestRaw, ghostRaw, runsRaw, settingsRaw, tipsRaw]) => {
+      setSettings(parseSettings(settingsRaw, defaultSettings(device.reducedMotion())));
+      tipsSeenRef.current = parseTips(tipsRaw);
+      const n = Number(bestRaw ?? "0");
+      const storedBest = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+      if (storedBest > 0) setBest(storedBest);
+      let ghost: PracticeGhost | null = null;
+      if (ghostRaw) {
+        try {
+          ghost = JSON.parse(ghostRaw) as PracticeGhost;
+          setGhost(ghost);
+        } catch {
+          ghost = null;
+        }
+      }
+      const parsed = parseRuns(runsRaw);
+      if (parsed.length > 0) {
+        setRuns(parsed);
+        return;
+      }
+      const seeded = seedStoredRuns(storedBest, ghost, weekOf(Date.now()));
+      if (seeded.length === 0) return;
+      setRuns(seeded);
+      void device.storage.set(RUNS_KEY, JSON.stringify(seeded));
+    });
+    const params = new URLSearchParams(window.location.search);
+    readLaunchParams(window.location.search);
+    const keep = new URLSearchParams();
+    if (params.has("demo")) keep.set("demo", params.get("demo") || "1");
+    if (params.has("seed")) keep.set("seed", params.get("seed") || "");
+    const qs = keep.toString();
+    history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
+  }, [device]);
+
+  useEffect(() => {
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    const syncTouch = () => {
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      const portraitPhone = window.innerWidth <= 820 && window.innerHeight >= window.innerWidth;
+      setTouch(coarse || portraitPhone);
+    };
+    syncTouch();
+    window.addEventListener("resize", syncTouch);
+    // Browsers keep audio locked until a gesture; any tap or key unlocks it.
+    const unlock = () => audioRef.current?.unlock();
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+      window.removeEventListener("resize", syncTouch);
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+      window.clearTimeout(tipTimerRef.current);
+    };
+  }, []);
+
+  // Apply settings wherever they live.
+  useEffect(() => {
+    audioRef.current?.setSfx(settings.sfx);
+    audioRef.current?.setMusic(settings.music);
+    sceneRef.current?.setReduceMotion(settings.reduceMotion);
+  }, [settings]);
+
+  function changeSettings(next: SettingsValue) {
+    setSettings(next);
+    void device.storage.set(SETTINGS_KEY, JSON.stringify(next));
+  }
+
+  function haptic(kind: HapticKind) {
+    if (settingsRef.current.vibration) device.haptic(kind);
+  }
+
+  useEffect(() => {
+    if (!stageRef.current || gameRef.current) return;
+    const game = new Phaser.Game({
+      type: Phaser.CANVAS,
+      parent: stageRef.current,
+      backgroundColor: "#B7DFF9",
+      scale: {
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        width: 1280,
+        height: 720,
+      },
+      render: { antialias: true, pixelArt: false, transparent: false },
+      scene: [RunScene],
+      audio: { noAudio: true },
+      banner: false,
+    });
+    gameRef.current = game;
+    game.events.once("ready", () => {
+      const scene = game.scene.getScene("run") as RunScene;
+      sceneRef.current = scene;
+      scene.setReduceMotion(settingsRef.current.reduceMotion);
+      scene.bind({
+        onJumpDown: () => queueRef.current.pressJump(),
+        onJumpUp: () => queueRef.current.releaseJump(),
+        onDuckDown: () => queueRef.current.pressDuck(),
+        onDuckUp: () => queueRef.current.releaseDuck(),
+      });
+    });
+    return () => {
+      game.destroy(true);
+      gameRef.current = null;
+      sceneRef.current = null;
+    };
+  }, [device]);
+
+  /** Sound, buzz, scene effects and HUD pops for the events of one frame. */
+  function handleEvents(events: readonly RunEvent[], run: PracticeRun) {
+    const audio = audioRef.current;
+    const scene = sceneRef.current;
+    const fresh: Pop[] = [];
+    let anchor: { x: number; y: number } | null = null;
+    for (const e of events) {
+      audio?.play(e);
+      const kind = hapticFor(e);
+      if (kind) haptic(kind);
+      if (e.type === "milestone") {
+        setFlashPoints(true);
+        window.setTimeout(() => setFlashPoints(false), 220);
+      }
+      const text = popText(e);
+      if (!text) continue;
+      anchor ??= scene?.lofiAnchor() ?? { x: 0.3, y: 0.4 };
+      popIdRef.current += 1;
+      fresh.push({
+        id: popIdRef.current,
+        text,
+        x: anchor.x + (fresh.length % 2 === 0 ? 0.02 : -0.02),
+        y: anchor.y - fresh.length * 0.05,
+        tone: toneFor(e),
+      });
+    }
+    scene?.react(events, run.sim.state.tick, run.sim.state.x);
+    if (fresh.length === 0) return;
+    setPops((list) => [...list, ...fresh].slice(-MAX_POPS));
+    const ids = new Set(fresh.map((p) => p.id));
+    window.setTimeout(() => setPops((list) => list.filter((p) => !ids.has(p.id))), POP_MS);
+  }
+
+  /** The first time a new kind of obstacle comes up, say how to get past it. */
+  function checkTips(run: PracticeRun) {
+    if (run.sim.state.tick % 6 !== 0) return;
+    const key = dueTip(run, tipsSeenRef.current);
+    if (!key) return;
+    tipsSeenRef.current.add(key);
+    void device.storage.set(TIPS_KEY, JSON.stringify([...tipsSeenRef.current]));
+    setTip(tipText(key, touchRef.current));
+    window.clearTimeout(tipTimerRef.current);
+    tipTimerRef.current = window.setTimeout(() => setTip(null), TIP_MS);
+  }
+
+  useEffect(() => {
+    if (mode !== "play") return;
+    let frame = 0;
+    let acc = 0;
+    let last = performance.now();
+    let shownCount = 0;
+
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      const run = runRef.current;
+      const scene = sceneRef.current;
+      const frozen = Boolean((window as unknown as { __lofiFreeze?: boolean }).__lofiFreeze);
+      if (frozen || pausedRef.current) {
+        last = now;
+        acc = 0;
+        if (run && scene) scene.paint(run, snapshotOf(run), null, ghostRunRef.current);
+        return;
+      }
+      if (countdownUntilRef.current > 0) {
+        last = now;
+        acc = 0;
+        const left = countdownUntilRef.current - now;
+        if (left <= 0) {
+          countdownUntilRef.current = 0;
+          shownCount = 0;
+          setCountdown(0);
+          queueRef.current.reset();
+          if (scene) scene.input.enabled = true;
+        } else {
+          const n = Math.ceil(left / (COUNTDOWN_MS / 3));
+          if (n !== shownCount) {
+            shownCount = n;
+            setCountdown(n);
+            audioRef.current?.click();
+          }
+        }
+        if (run && scene) scene.paint(run, snapshotOf(run), null, ghostRunRef.current);
+        return;
+      }
+      const dt = Math.min(100, now - last);
+      last = now;
+      acc += dt;
+      if (!run || !scene) return;
+      if (!run.sim.state.alive) {
+        scene.paint(run, snapshotOf(run), null, ghostRunRef.current);
+        return;
+      }
+      // Dev-only handle so headless captures can place the camera near a hazard.
+      if (import.meta.env.DEV) (window as unknown as { __lofiRun?: unknown }).__lofiRun = run;
+      const events: RunEvent[] = [];
+      let steps = 0;
+      while (acc >= TICK_MS && steps < 5 && run.sim.state.alive) {
+        prevPosRef.current = { x: run.sim.state.x, y: run.sim.state.y };
+        events.push(...tickPractice(run, queueRef.current.drain(run.sim.state.airborne)));
+        ghostRunRef.current?.advanceTo(run.sim.state.tick);
+        acc -= TICK_MS;
+        steps += 1;
+      }
+      // A long stall: drop the backlog instead of running fast to catch up.
+      if (steps === 5) acc = Math.min(acc, TICK_MS * 0.99);
+      const next = snapshotOf(run);
+      // The HUD does not need every tick; painting stays at full rate.
+      if (next.tick % 3 === 0 || !next.alive || events.length > 0) setSnap(next);
+      const prev = prevPosRef.current;
+      scene.paint(run, next, { prevX: prev.x, prevY: prev.y, alpha: acc / TICK_MS }, ghostRunRef.current);
+      if (events.length > 0) handleEvents(events, run);
+      if (next.alive) checkTips(run);
+      if (!next.alive) {
+        if (overAtRef.current !== 0) return;
+        overAtRef.current = Date.now();
+        audioRef.current?.stopMusic();
+        const finished = finishPractice(run);
+        const isBest = finished.result.points > best;
+        if (isBest) {
+          setBest(finished.result.points);
+          void device.storage.set(PRACTICE_BEST_KEY, String(finished.result.points));
+          // The ghost is always the best run, so "Race your best" means it.
+          setGhost(finished.ghost);
+          void device.storage.set(PRACTICE_GHOST_KEY, JSON.stringify(finished.ghost));
+        }
+        setNewBest(isBest);
+        const saved = rememberRun(runsRef.current, {
+          points: finished.result.points,
+          week: run.week,
+          name: next.modifierName,
+        });
+        setRuns(saved);
+        void device.storage.set(RUNS_KEY, JSON.stringify(saved));
+        setTip(null);
+        setMode("over");
+      }
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+    // handleEvents and checkTips only read refs, so the loop need not restart when they change.
+  }, [mode, best, device]);
+
+  // Keep the snowy trail and a running Lofi visible on the start screen.
+  useEffect(() => {
+    if (mode !== "start") return;
+    let frame = 0;
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      sceneRef.current?.paintPreview(now);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [mode]);
+
+  // On game over, keep painting the last frame so Lofi sits in the snow.
+  useEffect(() => {
+    if (mode !== "over") return;
+    let frame = 0;
+    const loop = () => {
+      frame = requestAnimationFrame(loop);
+      const run = runRef.current;
+      const scene = sceneRef.current;
+      const last = snapRef.current;
+      if (run && scene && last) scene.paint(run, last, null, ghostRunRef.current);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [mode]);
+
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const bestRef = useRef(best);
+  bestRef.current = best;
+  snapRef.current = snap;
+  const runsRef = useRef(runs);
+  runsRef.current = runs;
+  const ghostRef = useRef(ghost);
+  ghostRef.current = ghost;
+  const overlayOpenRef = useRef(false);
+  overlayOpenRef.current = boardOpen || settingsOpen;
+
+  function beginRun(seed?: bigint) {
+    overAtRef.current = 0;
+    queueRef.current.reset();
+    pausedRef.current = false;
+    countdownUntilRef.current = 0;
+    setPaused(false);
+    setCountdown(0);
+    setTip(null);
+    setPops([]);
+    const wanted = seed ?? seedFromLocation();
+    const current = runRef.current;
+    const reuse =
+      current !== null &&
+      current.sim.state.alive &&
+      current.sim.state.tick === 0 &&
+      (wanted === undefined || current.seed === wanted);
+    const run = reuse ? current : startPractice(bestRef.current, wanted);
+    runRef.current = run;
+    prevPosRef.current = { x: run.sim.state.x, y: run.sim.state.y };
+    const saved = ghostRef.current;
+    ghostRunRef.current = saved && saved.seed === run.seed.toString() ? GhostRunner.from(saved) : null;
+    if (DEMO) setPops([DEMO_POP]);
+    setSnap(snapshotOf(run));
+    setBoardOpen(false);
+    setSettingsOpen(false);
+    setMode("play");
+    const audio = audioRef.current;
+    audio?.unlock();
+    audio?.startMusic();
+    // Ignore the same click that pressed Play / Run again so it does not jump into the first snowball.
+    const scene = sceneRef.current;
+    if (scene) scene.input.enabled = false;
+    window.setTimeout(() => {
+      if (sceneRef.current && countdownUntilRef.current === 0) sceneRef.current.input.enabled = true;
+    }, RESTART_GUARD_MS);
+    haptic("select");
+  }
+
+  function raceBest() {
+    const saved = ghostRef.current;
+    if (!saved || !GhostRunner.from(saved)) return;
+    beginRun(BigInt(saved.seed));
+  }
+
+  function pause() {
+    if (modeRef.current !== "play" || pausedRef.current) return;
+    if (!runRef.current?.sim.state.alive) return;
+    pausedRef.current = true;
+    countdownUntilRef.current = 0;
+    setCountdown(0);
+    setPaused(true);
+    queueRef.current.reset();
+    audioRef.current?.duck(true);
+  }
+
+  function resume() {
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    setPaused(false);
+    setSettingsOpen(false);
+    queueRef.current.reset();
+    countdownUntilRef.current = performance.now() + COUNTDOWN_MS;
+    setCountdown(3);
+    if (sceneRef.current) sceneRef.current.input.enabled = false;
+    audioRef.current?.duck(false);
+  }
+
+  const beginRunRef = useRef(beginRun);
+  beginRunRef.current = beginRun;
+  const pauseRef = useRef(pause);
+  pauseRef.current = pause;
+  const resumeRef = useRef(resume);
+  resumeRef.current = resume;
+
+  // A hidden tab or a switch to another window pauses the run, so coming back
+  // never drops you into a crash.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") pauseRef.current();
+    };
+    const onBlur = () => pauseRef.current();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const current = modeRef.current;
+      if (overlayOpenRef.current) {
+        if (event.code === "Escape") {
+          setBoardOpen(false);
+          setSettingsOpen(false);
+        }
+        return;
+      }
+      if (current === "over") {
+        if (Date.now() - overAtRef.current < RESTART_GUARD_MS) return;
+        if (event.code === "Space" || event.code === "Enter") {
+          event.preventDefault();
+          beginRunRef.current();
+        }
+        return;
+      }
+      if (current === "start" && (event.code === "Space" || event.code === "Enter")) {
+        event.preventDefault();
+        beginRunRef.current();
+        return;
+      }
+      if (current !== "play") return;
+      if (pausedRef.current) {
+        if (event.code === "Space" || event.code === "Enter" || event.code === "Escape" || event.code === "KeyP") {
+          event.preventDefault();
+          resumeRef.current();
+        }
+        return;
+      }
+      if (event.code === "Escape" || event.code === "KeyP") {
+        event.preventDefault();
+        pauseRef.current();
+        return;
+      }
+      if (countdownUntilRef.current > 0) {
+        if (event.code === "Space" || event.code === "ArrowUp" || event.code === "ArrowDown") event.preventDefault();
+        return;
+      }
+      if (event.code === "Space" || event.code === "ArrowUp") {
+        event.preventDefault();
+        queueRef.current.pressJump();
+      } else if (event.code === "ArrowDown") {
+        event.preventDefault();
+        queueRef.current.pressDuck();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (modeRef.current !== "play") return;
+      if (event.code === "Space" || event.code === "ArrowUp") queueRef.current.releaseJump();
+      else if (event.code === "ArrowDown") queueRef.current.releaseDuck();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, []);
+
+  async function onShare() {
+    if (!snap) return;
+    const url = `${window.location.origin}/?ghost=practice`;
+    await sharePractice({ points: snap.points, url, share: device.share.bind(device) });
+  }
+
+  const playing = mode === "play" && !paused && countdown === 0;
+  const showGame = mode === "play" || mode === "over" || mode === "start";
+  const weekRuns = runs.filter((run) => run.week === (snap?.week ?? 0));
+  const scored = mode === "play" || mode === "over" ? (snap?.points ?? 0) : best;
+  const rank = weekRuns.length === 0 ? null : liveRank(weekRuns, snap?.week ?? 0, scored);
+  const canRace = ghost !== null && ghost.points > 0 && GhostRunner.from(ghost) !== null;
+  const hud = snap ? (
+    <Hud
+      snap={snap}
+      best={best}
+      practice
+      rank={rank}
+      showHint={playing && runRef.current !== null && runRef.current.jumpCount < 5 && tip === null}
+      touch={touch}
+      pops={mode === "play" || (DEMO && mode === "start") ? pops : []}
+      combo={mode === "play" ? snap.nearStreak : 0}
+      tip={playing ? tip : null}
+      flashPoints={mode === "play" && flashPoints}
+      onBoard={() => setBoardOpen(true)}
+      onPause={playing ? pause : undefined}
+    />
+  ) : null;
+
+  const holdButton = (label: string, sub: string | null, press: () => void, release: () => void, aria?: string) => (
+    <button
+      type="button"
+      className="control-btn"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        press();
+      }}
+      onPointerUp={(e) => {
+        e.preventDefault();
+        release();
+      }}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      aria-label={aria ?? label}
+    >
+      <span className="control-main">{label}</span>
+      {sub ? <span className="control-sub">{sub}</span> : null}
+    </button>
+  );
+
+  return (
+    <GameShell
+      offline={offline}
+      highContrast={settings.highContrast}
+      connect={<WalletButton />}
+      overlay={
+        <>
+          {mode === "start" || mode === "play" || mode === "over" ? hud : null}
+          {mode === "start" && !boardOpen && !settingsOpen ? (
+            <StartScreen onPlay={() => beginRun()} onSettings={() => setSettingsOpen(true)} />
+          ) : null}
+          {mode === "play" && paused && !settingsOpen ? (
+            <PauseCard onResume={resume} onSettings={() => setSettingsOpen(true)} touch={touch} />
+          ) : null}
+          {mode === "play" && countdown > 0 ? <Countdown value={countdown} /> : null}
+          {mode === "over" && snap && !settingsOpen ? (
+            <RunOver
+              snap={snap}
+              best={best}
+              newBest={newBest}
+              rank={rank}
+              onAgain={() => beginRun()}
+              onRace={canRace ? raceBest : undefined}
+              touch={touch}
+              onShare={() => void onShare()}
+            />
+          ) : null}
+          {settingsOpen ? (
+            <Settings settings={settings} onChange={changeSettings} onClose={() => setSettingsOpen(false)} />
+          ) : null}
+          {boardOpen ? (
+            <Board
+              title={snap?.modifierName ?? "Practice"}
+              week={snap?.week ?? 0}
+              rows={weekBoard(runs, snap?.week ?? 0)}
+              onClose={() => setBoardOpen(false)}
+            />
+          ) : null}
+        </>
+      }
+      controls={
+        touch && playing ? (
+          <>
+            {holdButton(
+              "JUMP",
+              "hold = higher",
+              () => queueRef.current.pressJump(),
+              () => queueRef.current.releaseJump(),
+              "JUMP (hold = higher)",
+            )}
+            {holdButton(
+              "DUCK",
+              null,
+              () => queueRef.current.pressDuck(),
+              () => queueRef.current.releaseDuck(),
+            )}
+          </>
+        ) : null
+      }
+    >
+      <div ref={stageRef} className="phaser-host" hidden={!showGame} />
+    </GameShell>
+  );
+}
