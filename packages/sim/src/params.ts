@@ -134,7 +134,8 @@ export const DEFAULT_PARAMS: Params = Object.freeze({
   pointsFlake: 5,
   pointsGolden: 50,
   nearMissMax: 12,
-  maxTicks: 108_000,
+  // 6 min 40 s. A challenge must replay any credited run inside one transaction (about 173 computation units a tick, 5M cap).
+  maxTicks: 24_000,
 });
 
 export interface Modifier {

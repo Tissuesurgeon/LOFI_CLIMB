@@ -9,7 +9,7 @@ Every number here lives in one table, [packages/sim/src/params.ts](../packages/s
 - **Duck** (Down, swipe down): on the trail Lofi's box shrinks from 320 to 180 units tall. In the air, Down is a fast fall (gravity 8).
 - A jump press less than 3 ticks after the previous accepted press is ignored. A press in the air does not jump: there is no double jump and no buffered jump. (The game client keeps a press made in the last 10 ticks before landing and sends it on the landing tick. The sim, and the input log, only ever see a press on the ground.)
 - Inputs that change nothing (a release of a key that is not held, a second press while held) are ignored the same way in TypeScript and Move.
-- The run ends at the first touch of an obstacle's box, or when Lofi's centre is over a crevasse while he is on the trail. A run is capped at 108,000 ticks (30 minutes).
+- The run ends at the first touch of an obstacle's box, or when Lofi's centre is over a crevasse while he is on the trail. A run is capped at 24,000 ticks (6 min 40 s), so a challenge can always replay it in one transaction.
 
 ## Obstacles
 
