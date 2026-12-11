@@ -671,9 +671,19 @@ button {
     top: 6.5%;
   }
 
+  /* One line for ALTITUDE so the points block clears the buttons below it. */
+  .points-alt-label,
+  .points-alt {
+    display: inline;
+  }
+
+  .points-alt-label {
+    margin-right: 4px;
+  }
+
   .hud-rank,
   .hud-board {
-    top: 134px;
+    top: 142px;
   }
 
   .hud-board {
@@ -681,7 +691,7 @@ button {
   }
 
   .hud-pause {
-    top: 182px;
+    top: 192px;
   }
 
   .touch-controls {
