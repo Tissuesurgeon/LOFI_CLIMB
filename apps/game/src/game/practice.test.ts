@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACTION, clearWidth, jumpArc, speedAt, DEFAULT_PARAMS, Course, KIND, type Action } from "@lofi/sim";
 import {
+  calendarWeek,
   formatAltitude,
   formatPoints,
   liveRank,
@@ -198,5 +199,15 @@ describe("input queue", () => {
     q.drain(true);
     for (let i = 0; i < 12; i += 1) q.drain(true);
     expect(q.drain(false)).toEqual([]);
+  });
+});
+
+describe("calendarWeek", () => {
+  it("matches ISO week numbers", async () => {
+    const { weekOf } = await import("@lofi/sim");
+    expect(calendarWeek(weekOf(Date.UTC(2026, 11, 11)))).toBe(50);
+    expect(calendarWeek(weekOf(Date.UTC(2026, 0, 1)))).toBe(1);
+    expect(calendarWeek(weekOf(Date.UTC(2027, 0, 1)))).toBe(53);
+    expect(calendarWeek(weekOf(Date.UTC(2025, 11, 29)))).toBe(1);
   });
 });

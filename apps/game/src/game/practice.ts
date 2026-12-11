@@ -17,6 +17,7 @@ import {
   toHex,
   weekFromSeed,
   weekOf,
+  weekStartMs,
   type Action,
   type Params,
   type RunResult,
@@ -253,6 +254,17 @@ export function finishPractice(run: PracticeRun): {
 export function formatAltitude(meters: number): string {
   const n = Math.max(0, Math.floor(meters));
   return `${n.toString().replace(/(\d)(?=(\d{3})+$)/g, "$1,")} m`;
+}
+
+/**
+ * The ISO calendar week (1-53) players know, for a sim week number. Sim weeks
+ * start Monday 00:00 UTC, the same day ISO weeks start.
+ */
+export function calendarWeek(simWeek: number): number {
+  const monday = new Date(weekStartMs(simWeek));
+  const thursday = new Date(monday.getTime() + 3 * 86_400_000);
+  const jan1 = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  return Math.floor((thursday.getTime() - jan1) / (7 * 86_400_000)) + 1;
 }
 
 export function formatPoints(points: number): string {

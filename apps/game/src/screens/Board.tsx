@@ -1,4 +1,4 @@
-import { formatPoints, type BoardRow } from "../game/practice.js";
+import { calendarWeek, formatPoints, type BoardRow } from "../game/practice.js";
 import { t } from "../i18n/index.js";
 import { useState } from "react";
 
@@ -18,7 +18,7 @@ export function Board(props: {
       <section className="panel board-panel" role="dialog" aria-label={t("weeklyBoard")}>
         <header className="board-head">
           <h2>
-            {t("weeklyBoard")} · Week {props.week % 100}
+            {t("weeklyBoard")} · Week {calendarWeek(props.week)}
           </h2>
           <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close">
             ×

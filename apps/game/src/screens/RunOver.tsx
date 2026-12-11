@@ -1,4 +1,4 @@
-import { formatPoints, type PracticeSnapshot } from "../game/practice.js";
+import { calendarWeek, formatPoints, type PracticeSnapshot } from "../game/practice.js";
 import { t } from "../i18n/index.js";
 
 export function RunOver(props: {
@@ -37,7 +37,7 @@ export function RunOver(props: {
         </p>
       ) : null}
       <p className="run-over-rank">
-        Week {props.snap.week % 100}
+        Week {calendarWeek(props.snap.week)}
         {props.rank ? ` rank #${props.rank}` : ""}
         <br />
         {props.snap.modifierName}: {props.snap.objectiveProgress}/{props.snap.objectiveTarget} {rest}

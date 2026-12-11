@@ -1,4 +1,4 @@
-import { formatAltitude, formatPoints, type PracticeSnapshot } from "../game/practice.js";
+import { calendarWeek, formatAltitude, formatPoints, type PracticeSnapshot } from "../game/practice.js";
 import { t } from "../i18n/index.js";
 
 /** A short text that rises from Lofi and fades. Positions are stage fractions. */
@@ -25,6 +25,7 @@ export function Hud(props: {
   onPause?: () => void;
 }) {
   const { snap } = props;
+  const week = calendarWeek(snap.week);
   const progress = Math.min(1, snap.objectiveProgress / Math.max(1, snap.objectiveTarget));
   const target = String(snap.objectiveTarget);
   const rest = snap.objectiveLabel.startsWith(target)
@@ -55,10 +56,14 @@ export function Hud(props: {
         </div>
       </div>
 
-      <div className="hud-rank" aria-label={props.rank ? `Week ${snap.week % 100} rank #${props.rank}` : `Week ${snap.week % 100}`}>
-        <span className="rank-medal" aria-hidden="true" />
+      <div className="hud-rank" aria-label={props.rank ? `Week ${week} rank #${props.rank}` : `Week ${week}`}>
+        <svg className="rank-medal" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 1h4l2 6H9zM13 1h4l-2 6h-4z" fill="#b9d5ec" stroke="#16243b" strokeWidth="1.2" strokeLinejoin="round" />
+          <circle cx="12" cy="15" r="7.5" fill="#fff" stroke="#16243b" strokeWidth="1.5" />
+          <path d="M12 10.6l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z" fill="#4791cf" />
+        </svg>
         <span>
-          Week {snap.week % 100}
+          Week {week}
           <br />
           {props.rank ? `rank #${props.rank}` : "no runs yet"}
         </span>
@@ -70,9 +75,8 @@ export function Hud(props: {
         <p className="points-best">
           {t("best")} {formatPoints(props.best)}
         </p>
-        <p className="points-alt">
-          {t("altitude")} {formatAltitude(snap.distanceM)}
-        </p>
+        <p className="points-alt-label">{t("altitude")}</p>
+        <p className="points-alt">{formatAltitude(snap.distanceM)}</p>
       </div>
 
       <button type="button" className="hud-board" onClick={props.onBoard}>
