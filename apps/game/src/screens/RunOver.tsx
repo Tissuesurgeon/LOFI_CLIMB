@@ -20,7 +20,10 @@ export function RunOver(props: {
   onShareDaily?: () => void;
   /** Feedback after sharing, such as "Copied". */
   shareNote?: string | null;
+  /** Set after racing a friend's ghost. */
+  race?: { rivalPoints: number } | null;
 }) {
+  const race = props.race ?? null;
   const daily = props.daily ?? null;
   const c = props.snap.counters;
   const obstacles = c.spikes + c.boulders + c.owls + c.crevasses;
@@ -44,6 +47,15 @@ export function RunOver(props: {
         <p className="run-over-daily">
           {t("daily")} #{daily.number} · best {formatPoints(daily.best)} ·{" "}
           {daily.tries === 1 ? "1 try" : `${daily.tries} tries`}
+        </p>
+      ) : null}
+      {race ? (
+        <p className={props.snap.points > race.rivalPoints ? "run-over-banner run-over-win" : "run-over-race"}>
+          {props.snap.points > race.rivalPoints
+            ? `${t("beatFriend")} ${(props.snap.points - race.rivalPoints).toLocaleString()} pts!`
+            : props.snap.points === race.rivalPoints
+              ? t("tiedFriend")
+              : `${(race.rivalPoints - props.snap.points).toLocaleString()} pts ${t("shortOfFriend")}`}
         </p>
       ) : null}
       {props.newBest ? <p className="run-over-banner">{t("newBest")}</p> : null}
@@ -85,7 +97,7 @@ export function RunOver(props: {
         ) : null}
         {daily ? null : (
           <button type="button" className="secondary-btn" onClick={props.onShare}>
-            {t("shareGhost")}
+            {race ? t("sendBack") : t("shareGhost")}
           </button>
         )}
       </div>

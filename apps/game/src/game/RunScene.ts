@@ -132,6 +132,8 @@ export class RunScene extends Phaser.Scene {
   private flakesUsed = 0;
   private ghostImg: Phaser.GameObjects.Image | null = null;
   private ghostTag: Phaser.GameObjects.Text | null = null;
+  private ghostLabel = "BEST";
+  private punchTween: Phaser.Tweens.Tween | null = null;
   private readonly tagPoint = new Phaser.Math.Vector2();
   private lofiDisplayH = 260;
   /** Visual-only extra sprite scale on portrait phones (hitboxes stay in world units). */
@@ -191,6 +193,30 @@ export class RunScene extends Phaser.Scene {
 
   bind(host: RunSceneHost) {
     this.host = host;
+  }
+
+  /** The word over the ghost: BEST for your own run, FRIEND for a race link. */
+  setGhostLabel(label: string) {
+    this.ghostLabel = label;
+    this.ghostTag?.setText(label);
+  }
+
+  /** A quick zoom in and back on a near miss, stronger with the combo. Runs while the sim holds still. */
+  punch(combo: number, holdMs: number) {
+    if (this.reduceMotion) return;
+    const cam = this.cameras.main;
+    this.punchTween?.stop();
+    cam.setZoom(1);
+    this.punchTween = this.tweens.add({
+      targets: cam,
+      zoom: 1 + 0.012 + 0.008 * Math.min(4, combo),
+      duration: Math.max(40, holdMs * 0.6),
+      ease: "Quad.easeOut",
+      yoyo: true,
+      hold: holdMs * 0.4,
+      onComplete: () => cam.setZoom(1),
+      onStop: () => cam.setZoom(1),
+    });
   }
 
   setReduceMotion(on: boolean) {
@@ -283,7 +309,7 @@ export class RunScene extends Phaser.Scene {
     this.sizeLofi("pIdle");
     this.slope.add([this.trail, this.shadow, this.puffs, this.world, this.ghostImg, this.lofi]);
 
-    this.ghostTag = this.add.text(0, 0, "BEST", {
+    this.ghostTag = this.add.text(0, 0, this.ghostLabel, {
       fontFamily: "Nunito, sans-serif",
       fontSize: `${Math.max(11, Math.round(this.unit * 0.022))}px`,
       color: "#ffffff",
@@ -588,6 +614,7 @@ export class RunScene extends Phaser.Scene {
           this.lastShakeTick = tick;
           this.cameras.main.shake(90, 0.003 + 0.0012 * e.combo);
         }
+        this.burst(worldX, tick, 3 + Math.min(4, e.combo), 1 + 0.15 * e.combo, 0xfff3b0);
       } else if (e.type === "flake" && e.golden) {
         this.burst(worldX, tick, 10, 1.6, GOLD);
         if (!this.reduceMotion) this.cameras.main.flash(140, 255, 236, 170);
@@ -674,7 +701,7 @@ export class RunScene extends Phaser.Scene {
       m.transformPoint(local.x, local.y, local);
       tag.setPosition(local.x, local.y);
       tag.setVisible(true);
-      tag.setText(gs.alive ? "BEST" : "BEST ✕");
+      tag.setText(gs.alive ? this.ghostLabel : `${this.ghostLabel} ✕`);
     }
   }
 

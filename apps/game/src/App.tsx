@@ -14,6 +14,7 @@ import {
   type DailyRecord,
 } from "./game/daily.js";
 import { GhostRunner } from "./game/ghost.js";
+import { hitstopMs } from "./game/hitstop.js";
 import { InputQueue } from "./game/inputQueue.js";
 import { RunScene } from "./game/RunScene.js";
 import {
@@ -56,6 +57,7 @@ import { StartScreen } from "./screens/StartScreen.js";
 import { WalletButton } from "./screens/WalletButton.js";
 import { shareDaily, sharePractice } from "./social/share.js";
 import { readLaunchParams } from "./social/params.js";
+import { decodeRace, raceCodeFromHash, raceUrl, type Rival } from "./social/raceLink.js";
 
 type Mode = "start" | "play" | "over";
 /** A practice run on a fresh course, or the day's shared course. */
@@ -67,6 +69,8 @@ const DEMO =
 /** A shared daily link (`?daily`) makes the daily climb the start screen's main button. */
 const DAILY_LAUNCH =
   typeof window !== "undefined" && new URLSearchParams(window.location.search).has("daily");
+/** A friend's run from a race link (`#race=...`), read before the URL is tidied. */
+const RACE_CODE = typeof window !== "undefined" ? raceCodeFromHash(window.location.hash) : null;
 
 const TICK_MS = 1000 / 60;
 const RESTART_GUARD_MS = 300;
@@ -153,6 +157,12 @@ export function App(props: { device: Device }) {
   const [daily, setDaily] = useState<DailyRecord | null>(null);
   const [dailyImproved, setDailyImproved] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  // Replaying the friend's run is the check on its score, so do it once, up front.
+  const [rival] = useState<Rival | null>(() => (RACE_CODE ? decodeRace(RACE_CODE) : null));
+  const [racing, setRacing] = useState(false);
+  const racingRef = useRef(false);
+  const lastGhostRef = useRef<PracticeGhost | null>(null);
+  const freezeUntilRef = useRef(0);
   const kindRef = useRef<RunKind>(kind);
   kindRef.current = kind;
   const dailyRef = useRef(daily);
@@ -297,7 +307,9 @@ export function App(props: { device: Device }) {
     const scene = sceneRef.current;
     const fresh: Pop[] = [];
     let anchor: { x: number; y: number } | null = null;
+    let nearCombo = 0;
     for (const e of events) {
+      if (e.type === "nearMiss") nearCombo = Math.max(nearCombo, e.combo);
       audio?.play(e);
       const kind = hapticFor(e);
       if (kind) haptic(kind);
@@ -318,6 +330,11 @@ export function App(props: { device: Device }) {
       });
     }
     scene?.react(events, run.sim.state.tick, run.sim.state.x);
+    if (nearCombo > 0 && run.sim.state.alive) {
+      const hold = hitstopMs(nearCombo);
+      freezeUntilRef.current = performance.now() + hold;
+      scene?.punch(nearCombo, hold);
+    }
     if (fresh.length === 0) return;
     setPops((list) => [...list, ...fresh].slice(-MAX_POPS));
     const ids = new Set(fresh.map((p) => p.id));
@@ -375,6 +392,12 @@ export function App(props: { device: Device }) {
         if (run && scene) scene.paint(run, snapshotOf(run), null, ghostRunRef.current);
         return;
       }
+      // Hit-stop after a near miss: hold the sim, keep painting, and do not bank the time.
+      if (now < freezeUntilRef.current) {
+        last = now;
+        if (run && scene) scene.paint(run, snapshotOf(run), null, ghostRunRef.current);
+        return;
+      }
       const dt = Math.min(100, now - last);
       last = now;
       acc += dt;
@@ -408,6 +431,7 @@ export function App(props: { device: Device }) {
         overAtRef.current = Date.now();
         audioRef.current?.stopMusic();
         const finished = finishPractice(run);
+        lastGhostRef.current = finished.ghost;
         const isBest = finished.result.points > best;
         if (isBest) {
           setBest(finished.result.points);
@@ -481,8 +505,11 @@ export function App(props: { device: Device }) {
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = boardOpen || settingsOpen;
 
-  function beginRun(seed?: bigint, nextKind: RunKind = "practice") {
+  function beginRun(seed?: bigint, nextKind: RunKind = "practice", friend?: PracticeGhost) {
     overAtRef.current = 0;
+    freezeUntilRef.current = 0;
+    racingRef.current = Boolean(friend);
+    setRacing(Boolean(friend));
     kindRef.current = nextKind;
     setKind(nextKind);
     setShareNote(null);
@@ -506,8 +533,10 @@ export function App(props: { device: Device }) {
     // On the daily climb, race today's best try; otherwise the best run if it was on this course.
     const todays = dailyRef.current;
     const saved =
-      nextKind === "daily" && todays && todays.day === dayOf(Date.now()) && todays.ghost ? todays.ghost : ghostRef.current;
+      friend ??
+      (nextKind === "daily" && todays && todays.day === dayOf(Date.now()) && todays.ghost ? todays.ghost : ghostRef.current);
     ghostRunRef.current = saved && saved.seed === run.seed.toString() ? GhostRunner.from(saved) : null;
+    sceneRef.current?.setGhostLabel(friend ? "FRIEND" : "BEST");
     if (DEMO) setPops([DEMO_POP]);
     setSnap(snapshotOf(run));
     setBoardOpen(false);
@@ -529,10 +558,18 @@ export function App(props: { device: Device }) {
     beginRun(dailySeed(dayOf(Date.now())), "daily");
   }
 
+  /** Race the friend's ghost on their course. On today's daily course, the try counts as a daily try. */
+  function beginRace() {
+    if (!rival) return;
+    const seed = BigInt(rival.ghost.seed);
+    beginRun(seed, seed === dailySeed(dayOf(Date.now())) ? "daily" : "practice", rival.ghost);
+  }
+
   /** Run again on the same kind of course. Too soon after the crash, a stray tap does nothing. */
   function restart() {
     if (modeRef.current === "over" && Date.now() - overAtRef.current < RESTART_GUARD_MS) return;
-    if (kindRef.current === "daily") beginDaily();
+    if (racingRef.current) beginRace();
+    else if (kindRef.current === "daily") beginDaily();
     else beginRun();
   }
 
@@ -569,6 +606,8 @@ export function App(props: { device: Device }) {
   beginRunRef.current = beginRun;
   const restartRef = useRef(restart);
   restartRef.current = restart;
+  const beginRaceRef = useRef(beginRace);
+  beginRaceRef.current = beginRace;
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
   const resumeRef = useRef(resume);
@@ -609,7 +648,8 @@ export function App(props: { device: Device }) {
       }
       if (current === "start" && (event.code === "Space" || event.code === "Enter")) {
         event.preventDefault();
-        if (DAILY_LAUNCH) beginRunRef.current(dailySeed(dayOf(Date.now())), "daily");
+        if (RACE_CODE && rival) beginRaceRef.current();
+        else if (DAILY_LAUNCH) beginRunRef.current(dailySeed(dayOf(Date.now())), "daily");
         else beginRunRef.current();
         return;
       }
@@ -680,13 +720,17 @@ export function App(props: { device: Device }) {
   async function onShareDaily() {
     const record = dailyRef.current;
     if (!record) return;
-    const url = `${window.location.origin}/?daily`;
+    const url = record.ghost
+      ? raceUrl(window.location.origin, record.ghost, { daily: true })
+      : `${window.location.origin}/?daily`;
     noteShare(await shareDaily({ grid: shareGrid(record), url, share: device.share.bind(device) }));
   }
 
   async function onShare() {
     if (!snap) return;
-    const url = `${window.location.origin}/?ghost=practice`;
+    // The link is this run: whoever opens it races this ghost on this course.
+    const last = lastGhostRef.current;
+    const url = last ? raceUrl(window.location.origin, last) : window.location.origin;
     noteShare(await sharePractice({ points: snap.points, url, share: device.share.bind(device) }));
   }
 
@@ -749,6 +793,9 @@ export function App(props: { device: Device }) {
               dailyFirst={DAILY_LAUNCH}
               dailyNumber={dailyNumber(dayOf(Date.now()))}
               dailyBest={daily?.points ?? null}
+              rival={rival ? { points: rival.points, distanceM: rival.distanceM } : null}
+              onRace={beginRace}
+              raceBroken={RACE_CODE !== null && rival === null}
               onSettings={() => setSettingsOpen(true)}
             />
           ) : null}
@@ -763,7 +810,7 @@ export function App(props: { device: Device }) {
               newBest={newBest}
               rank={rank}
               onAgain={restart}
-              onRace={canRace && kind === "practice" ? raceBest : undefined}
+              onRace={canRace && kind === "practice" && !racing ? raceBest : undefined}
               touch={touch}
               onShare={() => void onShare()}
               daily={
@@ -775,6 +822,7 @@ export function App(props: { device: Device }) {
               onPractice={kind === "daily" ? () => beginRun() : undefined}
               onShareDaily={() => void onShareDaily()}
               shareNote={shareNote}
+              race={racing && rival ? { rivalPoints: rival.points } : null}
             />
           ) : null}
           {settingsOpen ? (

@@ -488,6 +488,37 @@ button {
   opacity: 0.9;
 }
 
+.start-rival {
+  margin: 6px 0 4px;
+  font-family: "Fredoka", sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  color: #2a6994;
+}
+
+.start-panel p.start-rival-check,
+.start-rival-check {
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 12px;
+  color: #4a6577;
+}
+
+.start-panel p.start-rival-broken {
+  color: #a4432c;
+}
+
+.run-over-race {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4a6577;
+}
+
+.run-over-win {
+  background: #7fd18b;
+}
+
 .run-over-daily {
   margin: 0 0 10px;
   font-size: 14px;

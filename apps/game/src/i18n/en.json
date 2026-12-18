@@ -74,5 +74,13 @@
   "gridCopied": "Copied. Paste it anywhere.",
   "shareFailed": "Could not share. Try again.",
   "dailyBest": "New daily best!",
-  "restartHint": "R to restart any time"
+  "restartHint": "R to restart any time",
+  "raceFriend": "Race your friend",
+  "raceBody": "A friend sent you their run. Their ghost climbs beside you on the same course.",
+  "raceChecked": "Replayed and checked here",
+  "raceBroken": "That race link did not load. Ask for a fresh one.",
+  "sendBack": "Send your ghost back",
+  "beatFriend": "You beat their ghost by",
+  "shortOfFriend": "short of their ghost",
+  "tiedFriend": "Dead heat with their ghost!"
 }
