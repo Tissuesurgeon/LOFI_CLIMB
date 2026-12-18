@@ -33,7 +33,9 @@ export function createBrowserDevice(host: BrowserHost): Device {
         }
       }
       try {
-        await host.navigator.clipboard?.writeText(payload.url);
+        // Without a share sheet, copy the message too, so a pasted daily grid keeps its squares.
+        const text = payload.text ? `${payload.text}\n${payload.url}` : payload.url;
+        await host.navigator.clipboard?.writeText(text);
         return "copied";
       } catch {
         return "failed";

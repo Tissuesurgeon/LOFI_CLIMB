@@ -57,6 +57,7 @@ describe("browser device", () => {
     const result = await device.share({ title: "Lofi's Climb", text: "Beat this", url: "https://game.example/?ghost=abcd1234" });
     expect(result).toBe("copied");
     expect(copied).toContain("ghost=");
+    expect(copied).toContain("Beat this");
   });
 
   it("rejects a browser-device import from game code", async () => {

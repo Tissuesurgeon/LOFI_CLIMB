@@ -66,5 +66,13 @@
   "tipOwlLow": "Low owl: jump over it",
   "tipOwlMidKeys": "Owl! Hold Down to duck",
   "tipOwlMidTouch": "Owl! Swipe down or hold DUCK",
-  "tipOwlHigh": "High owl: stay on the ground"
+  "tipOwlHigh": "High owl: stay on the ground",
+  "daily": "Daily climb",
+  "dailyBody": "Same course for everyone today. Best try counts.",
+  "shareDaily": "Share today's grid",
+  "practiceRun": "Practice run",
+  "gridCopied": "Copied. Paste it anywhere.",
+  "shareFailed": "Could not share. Try again.",
+  "dailyBest": "New daily best!",
+  "restartHint": "R to restart any time"
 }

@@ -29,3 +29,12 @@ export async function sharePractice(input: {
     url: input.url,
   });
 }
+
+/** Share the day's grid. Friends who open the link land on the same daily climb. */
+export async function shareDaily(input: {
+  grid: string;
+  url: string;
+  share: Device["share"];
+}): Promise<"shared" | "copied" | "failed"> {
+  return input.share({ title: "Lofi's Climb", text: input.grid, url: input.url });
+}

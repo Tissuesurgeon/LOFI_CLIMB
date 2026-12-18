@@ -11,7 +11,17 @@ export function RunOver(props: {
   /** Present when a ghost of the best run is saved. */
   onRace?: () => void;
   touch?: boolean;
+  /** Set after a daily climb: today's number, best and tries on this device. */
+  daily?: { number: number; best: number; tries: number; improved: boolean } | null;
+  /** Offered after a practice run. */
+  onDaily?: () => void;
+  /** Offered after a daily climb. */
+  onPractice?: () => void;
+  onShareDaily?: () => void;
+  /** Feedback after sharing, such as "Copied". */
+  shareNote?: string | null;
 }) {
+  const daily = props.daily ?? null;
   const c = props.snap.counters;
   const obstacles = c.spikes + c.boulders + c.owls + c.crevasses;
   const under = props.best > props.snap.points ? props.best - props.snap.points : 0;
@@ -30,8 +40,15 @@ export function RunOver(props: {
         <span>Near misses {c.nearMisses}</span>
         <span>Snowflakes {c.snowflakes}</span>
       </p>
+      {daily ? (
+        <p className="run-over-daily">
+          {t("daily")} #{daily.number} · best {formatPoints(daily.best)} ·{" "}
+          {daily.tries === 1 ? "1 try" : `${daily.tries} tries`}
+        </p>
+      ) : null}
       {props.newBest ? <p className="run-over-banner">{t("newBest")}</p> : null}
-      {!props.newBest && under > 0 && under <= Math.max(50, Math.ceil(props.best * 0.05)) ? (
+      {!props.newBest && daily?.improved ? <p className="run-over-banner">{t("dailyBest")}</p> : null}
+      {!props.newBest && !daily?.improved && under > 0 && under <= Math.max(50, Math.ceil(props.best * 0.05)) ? (
         <p className="run-over-banner">
           {t("nearMiss")} {under} pts from your week best
         </p>
@@ -46,15 +63,38 @@ export function RunOver(props: {
         {props.touch ? t("tapToRunAgain") : `${t("runAgain")} (Space)`}
       </button>
       <div className="run-over-row">
+        {daily && props.onShareDaily ? (
+          <button type="button" className="secondary-btn share-daily-btn" onClick={props.onShareDaily}>
+            {t("shareDaily")}
+          </button>
+        ) : null}
+        {props.onDaily ? (
+          <button type="button" className="secondary-btn" onClick={props.onDaily}>
+            {t("daily")}
+          </button>
+        ) : null}
+        {props.onPractice ? (
+          <button type="button" className="secondary-btn" onClick={props.onPractice}>
+            {t("practiceRun")}
+          </button>
+        ) : null}
         {props.onRace ? (
           <button type="button" className="secondary-btn" onClick={props.onRace}>
             {t("raceBest")}
           </button>
         ) : null}
-        <button type="button" className="secondary-btn" onClick={props.onShare}>
-          {t("shareGhost")}
-        </button>
+        {daily ? null : (
+          <button type="button" className="secondary-btn" onClick={props.onShare}>
+            {t("shareGhost")}
+          </button>
+        )}
       </div>
+      {props.shareNote ? (
+        <p className="run-over-note" role="status">
+          {props.shareNote}
+        </p>
+      ) : null}
+      {props.touch ? null : <p className="run-over-hint">{t("restartHint")}</p>}
     </section>
   );
 }

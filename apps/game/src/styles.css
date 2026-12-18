@@ -476,6 +476,37 @@ button {
   background: linear-gradient(#6aa8d8, #4b90c8);
 }
 
+.share-daily-btn {
+  background: linear-gradient(#f7c65a, #e8a52c);
+  border-color: #b97f16;
+  box-shadow: 0 3px 0 #b97f16;
+  color: var(--ink);
+}
+
+.daily-btn-best {
+  font-size: 0.85em;
+  opacity: 0.9;
+}
+
+.run-over-daily {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2a6994;
+}
+
+.run-over-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #2a6994;
+}
+
+.run-over-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #6a8597;
+}
+
 .primary-btn:disabled,
 .secondary-btn:disabled {
   opacity: 0.55;

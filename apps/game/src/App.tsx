@@ -3,6 +3,16 @@ import Phaser from "phaser";
 import { useEffect, useRef, useState } from "react";
 import type { Device, HapticKind } from "./device/types.js";
 import { GameAudio } from "./game/audio.js";
+import {
+  DAILY_KEY,
+  dailyNumber,
+  dailySeed,
+  dayOf,
+  parseDaily,
+  recordDaily,
+  shareGrid,
+  type DailyRecord,
+} from "./game/daily.js";
 import { GhostRunner } from "./game/ghost.js";
 import { InputQueue } from "./game/inputQueue.js";
 import { RunScene } from "./game/RunScene.js";
@@ -44,14 +54,19 @@ import { RunOver } from "./screens/RunOver.js";
 import { Settings } from "./screens/Settings.js";
 import { StartScreen } from "./screens/StartScreen.js";
 import { WalletButton } from "./screens/WalletButton.js";
-import { sharePractice } from "./social/share.js";
+import { shareDaily, sharePractice } from "./social/share.js";
 import { readLaunchParams } from "./social/params.js";
 
 type Mode = "start" | "play" | "over";
+/** A practice run on a fresh course, or the day's shared course. */
+type RunKind = "practice" | "daily";
 
 // Capture before App's mount effect strips launch params from the URL.
 const DEMO =
   typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
+/** A shared daily link (`?daily`) makes the daily climb the start screen's main button. */
+const DAILY_LAUNCH =
+  typeof window !== "undefined" && new URLSearchParams(window.location.search).has("daily");
 
 const TICK_MS = 1000 / 60;
 const RESTART_GUARD_MS = 300;
@@ -59,6 +74,10 @@ const COUNTDOWN_MS = 1500;
 const POP_MS = 900;
 const MAX_POPS = 5;
 const TIP_MS = 2400;
+const SHARE_NOTE_MS = 2200;
+
+/** Taps on these restart nothing: they do their own thing. */
+const NOT_A_RESTART = "button, a, input, select, textarea, label, .connect-slot, .connect-menu";
 
 const DEMO_POP: Pop = { id: -1, text: "+50 near miss", x: 0.5, y: 0.32, tone: "near" };
 
@@ -130,6 +149,14 @@ export function App(props: { device: Device }) {
   const [runs, setRuns] = useState<PracticeRunRecord[]>([]);
   const [pops, setPops] = useState<Pop[]>(DEMO ? [DEMO_POP] : []);
   const [tip, setTip] = useState<string | null>(null);
+  const [kind, setKind] = useState<RunKind>("practice");
+  const [daily, setDaily] = useState<DailyRecord | null>(null);
+  const [dailyImproved, setDailyImproved] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const kindRef = useRef<RunKind>(kind);
+  kindRef.current = kind;
+  const dailyRef = useRef(daily);
+  dailyRef.current = daily;
   const [settings, setSettings] = useState<SettingsValue>(() => defaultSettings(device.reducedMotion()));
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -150,7 +177,9 @@ export function App(props: { device: Device }) {
       device.storage.get(RUNS_KEY),
       device.storage.get(SETTINGS_KEY),
       device.storage.get(TIPS_KEY),
-    ]).then(([bestRaw, ghostRaw, runsRaw, settingsRaw, tipsRaw]) => {
+      device.storage.get(DAILY_KEY),
+    ]).then(([bestRaw, ghostRaw, runsRaw, settingsRaw, tipsRaw, dailyRaw]) => {
+      setDaily(parseDaily(dailyRaw, dayOf(Date.now())));
       setSettings(parseSettings(settingsRaw, defaultSettings(device.reducedMotion())));
       tipsSeenRef.current = parseTips(tipsRaw);
       const n = Number(bestRaw ?? "0");
@@ -388,10 +417,19 @@ export function App(props: { device: Device }) {
           void device.storage.set(PRACTICE_GHOST_KEY, JSON.stringify(finished.ghost));
         }
         setNewBest(isBest);
+        const today = dayOf(Date.now());
+        const isDaily = kindRef.current === "daily";
+        if (isDaily) {
+          const { record, improved } = recordDaily(dailyRef.current, today, finished.result, finished.ghost);
+          setDaily(record);
+          setDailyImproved(improved);
+          void device.storage.set(DAILY_KEY, JSON.stringify(record));
+        }
+        setShareNote(null);
         const saved = rememberRun(runsRef.current, {
           points: finished.result.points,
           week: run.week,
-          name: next.modifierName,
+          name: isDaily ? `Daily #${dailyNumber(today)}` : next.modifierName,
         });
         setRuns(saved);
         void device.storage.set(RUNS_KEY, JSON.stringify(saved));
@@ -443,8 +481,11 @@ export function App(props: { device: Device }) {
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = boardOpen || settingsOpen;
 
-  function beginRun(seed?: bigint) {
+  function beginRun(seed?: bigint, nextKind: RunKind = "practice") {
     overAtRef.current = 0;
+    kindRef.current = nextKind;
+    setKind(nextKind);
+    setShareNote(null);
     queueRef.current.reset();
     pausedRef.current = false;
     countdownUntilRef.current = 0;
@@ -462,7 +503,10 @@ export function App(props: { device: Device }) {
     const run = reuse ? current : startPractice(bestRef.current, wanted);
     runRef.current = run;
     prevPosRef.current = { x: run.sim.state.x, y: run.sim.state.y };
-    const saved = ghostRef.current;
+    // On the daily climb, race today's best try; otherwise the best run if it was on this course.
+    const todays = dailyRef.current;
+    const saved =
+      nextKind === "daily" && todays && todays.day === dayOf(Date.now()) && todays.ghost ? todays.ghost : ghostRef.current;
     ghostRunRef.current = saved && saved.seed === run.seed.toString() ? GhostRunner.from(saved) : null;
     if (DEMO) setPops([DEMO_POP]);
     setSnap(snapshotOf(run));
@@ -479,6 +523,17 @@ export function App(props: { device: Device }) {
       if (sceneRef.current && countdownUntilRef.current === 0) sceneRef.current.input.enabled = true;
     }, RESTART_GUARD_MS);
     haptic("select");
+  }
+
+  function beginDaily() {
+    beginRun(dailySeed(dayOf(Date.now())), "daily");
+  }
+
+  /** Run again on the same kind of course. Too soon after the crash, a stray tap does nothing. */
+  function restart() {
+    if (modeRef.current === "over" && Date.now() - overAtRef.current < RESTART_GUARD_MS) return;
+    if (kindRef.current === "daily") beginDaily();
+    else beginRun();
   }
 
   function raceBest() {
@@ -512,6 +567,8 @@ export function App(props: { device: Device }) {
 
   const beginRunRef = useRef(beginRun);
   beginRunRef.current = beginRun;
+  const restartRef = useRef(restart);
+  restartRef.current = restart;
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
   const resumeRef = useRef(resume);
@@ -544,16 +601,16 @@ export function App(props: { device: Device }) {
         return;
       }
       if (current === "over") {
-        if (Date.now() - overAtRef.current < RESTART_GUARD_MS) return;
-        if (event.code === "Space" || event.code === "Enter") {
+        if (event.code === "Space" || event.code === "Enter" || event.code === "ArrowUp" || event.code === "KeyR") {
           event.preventDefault();
-          beginRunRef.current();
+          restartRef.current();
         }
         return;
       }
       if (current === "start" && (event.code === "Space" || event.code === "Enter")) {
         event.preventDefault();
-        beginRunRef.current();
+        if (DAILY_LAUNCH) beginRunRef.current(dailySeed(dayOf(Date.now())), "daily");
+        else beginRunRef.current();
         return;
       }
       if (current !== "play") return;
@@ -567,6 +624,12 @@ export function App(props: { device: Device }) {
       if (event.code === "Escape" || event.code === "KeyP") {
         event.preventDefault();
         pauseRef.current();
+        return;
+      }
+      // R throws the run away and starts the same kind again at once.
+      if (event.code === "KeyR") {
+        event.preventDefault();
+        restartRef.current();
         return;
       }
       if (countdownUntilRef.current > 0) {
@@ -594,10 +657,37 @@ export function App(props: { device: Device }) {
     };
   }, []);
 
+  // After a crash, a tap anywhere that is not a button runs again.
+  useEffect(() => {
+    if (mode !== "over") return;
+    const onDown = (event: PointerEvent) => {
+      if (overlayOpenRef.current) return;
+      if (event.button !== undefined && event.button > 0) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.(NOT_A_RESTART)) return;
+      restartRef.current();
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [mode]);
+
+  function noteShare(result: "shared" | "copied" | "failed") {
+    const note = result === "copied" ? t("gridCopied") : result === "failed" ? t("shareFailed") : null;
+    setShareNote(note);
+    if (note) window.setTimeout(() => setShareNote((cur) => (cur === note ? null : cur)), SHARE_NOTE_MS);
+  }
+
+  async function onShareDaily() {
+    const record = dailyRef.current;
+    if (!record) return;
+    const url = `${window.location.origin}/?daily`;
+    noteShare(await shareDaily({ grid: shareGrid(record), url, share: device.share.bind(device) }));
+  }
+
   async function onShare() {
     if (!snap) return;
     const url = `${window.location.origin}/?ghost=practice`;
-    await sharePractice({ points: snap.points, url, share: device.share.bind(device) });
+    noteShare(await sharePractice({ points: snap.points, url, share: device.share.bind(device) }));
   }
 
   const playing = mode === "play" && !paused && countdown === 0;
@@ -653,7 +743,14 @@ export function App(props: { device: Device }) {
         <>
           {mode === "start" || mode === "play" || mode === "over" ? hud : null}
           {mode === "start" && !boardOpen && !settingsOpen ? (
-            <StartScreen onPlay={() => beginRun()} onSettings={() => setSettingsOpen(true)} />
+            <StartScreen
+              onPlay={() => beginRun()}
+              onDaily={beginDaily}
+              dailyFirst={DAILY_LAUNCH}
+              dailyNumber={dailyNumber(dayOf(Date.now()))}
+              dailyBest={daily?.points ?? null}
+              onSettings={() => setSettingsOpen(true)}
+            />
           ) : null}
           {mode === "play" && paused && !settingsOpen ? (
             <PauseCard onResume={resume} onSettings={() => setSettingsOpen(true)} touch={touch} />
@@ -665,10 +762,19 @@ export function App(props: { device: Device }) {
               best={best}
               newBest={newBest}
               rank={rank}
-              onAgain={() => beginRun()}
-              onRace={canRace ? raceBest : undefined}
+              onAgain={restart}
+              onRace={canRace && kind === "practice" ? raceBest : undefined}
               touch={touch}
               onShare={() => void onShare()}
+              daily={
+                kind === "daily" && daily
+                  ? { number: dailyNumber(daily.day), best: daily.points, tries: daily.tries, improved: dailyImproved }
+                  : null
+              }
+              onDaily={kind === "practice" ? beginDaily : undefined}
+              onPractice={kind === "daily" ? () => beginRun() : undefined}
+              onShareDaily={() => void onShareDaily()}
+              shareNote={shareNote}
             />
           ) : null}
           {settingsOpen ? (
