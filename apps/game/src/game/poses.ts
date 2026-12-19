@@ -58,12 +58,15 @@ export const LAND_TICKS = 5;
 export const RECOVER_TICKS = 11;
 
 /**
- * World units walked per cycle frame. It grows a little with speed so the
- * cadence speeds up with the run without turning into a blur.
+ * World units walked per cycle frame (8 per two-step cycle). At the starting
+ * speed (9) this is the rig's planted stride (strideFrac in lofi-anim.json:
+ * 0.93 of the 303-unit standing height per cycle), so the feet grip the snow.
+ * It grows with speed so the cadence tops out near 3 cycles a second instead
+ * of blurring; the feet slip a little at top speed.
  */
 export function walkUnitsPerFrame(speed: number): number {
   const v = Math.max(0, speed);
-  return 46 + v * 1.1;
+  return 21.5 + v * 1.5;
 }
 
 /**
@@ -73,6 +76,19 @@ export function walkUnitsPerFrame(speed: number): number {
 export function walkPhase(distance: number, speed: number): number {
   const f = Math.abs(distance) / walkUnitsPerFrame(speed);
   return f % WALK_KEYS.length;
+}
+
+/**
+ * Move a walk phase on by the distance walked since the last frame. The
+ * scene keeps the phase between frames: recomputing it from the total
+ * distance with a speed-dependent stride would jump around the cycle every
+ * time the speed changes, which scrambles the legs on long runs.
+ */
+export function advanceWalkPhase(phase: number, dx: number, speed: number): number {
+  const step = Math.abs(dx) / walkUnitsPerFrame(speed);
+  // A big jump (new run, teleport) restarts the stride instead of spinning the cycle.
+  if (!Number.isFinite(step) || step > WALK_KEYS.length) return 0;
+  return (phase + step) % WALK_KEYS.length;
 }
 
 /** Body bob in sprite pixels per unit of display height: down on the down frames, up on the push-off. */

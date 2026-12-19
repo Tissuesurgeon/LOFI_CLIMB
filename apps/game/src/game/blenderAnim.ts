@@ -1,26 +1,27 @@
 /**
- * Lofi runner animation v5 (apps/game/public/art/runner/blender/lofi-anim-{a,b,c}.webp).
- * Built by apps/game/art-src/lofi: the painted keys, FILM in-betweens, and a
- * Blender pass that bends the scarf tails in a travelling wind wave and shears
- * the body into its lean, so the soles stay on the slope line (the scene adds
- * no tilt of its own). Frames are grouped by state, so the scene picks frames
- * from the real sim state. Visual only: it never changes the sim. The
- * painted poses in poses.ts stay as the fallback.
+ * Lofi runner animation v6 (apps/game/public/art/runner/blender/lofi-anim-{a,b,c}.webp).
+ * Built by apps/game/art-src/lofi: a cut-out rig in the official Lofi style
+ * (official head art, drawn fur parts, blue scarf), posed with two-bone IK
+ * legs and FK arms and rendered in Blender. The lean is in the rig with the
+ * soles on the slope line (the scene adds no tilt of its own). Frames are
+ * grouped by state, so the scene picks frames from the real sim state.
+ * Visual only: it never changes the sim. The single poses in poses.ts are
+ * rendered from the same rig as the fallback.
  */
 import { LAND_TICKS, RECOVER_TICKS, TAKEOFF_CROUCH_TICKS, TAKEOFF_PUSH_TICKS, WALK_KEYS, type PoseKey } from "./poses.js";
 
 export const LOFI_ANIM = {
   frameW: 416,
   frameH: 320,
-  /** Feet centre as a fraction of the frame (the painted canvas centre, sole row). */
-  originX: 0.5865,
-  originY: 0.9938,
+  /** The ground point under the hips as a fraction of the frame (rig ROOT_X, sole row). */
+  originX: 0.4231,
+  originY: 0.9812,
   /** Hit tumble frame rate. */
   fps: 24,
   /** Air and duck holds (scarf flutter) frame rate. */
   holdFps: 12,
-  /** Standing height (feet to head top) as a fraction of the frame height. */
-  charHFrac: 0.9797,
+  /** Walking height (sole to head top, cycle average) as a fraction of the frame height. */
+  charHFrac: 0.6017,
   /** Atlases of at most 2048 px a side (4 columns, 6 rows) so phones can hold them. */
   cols: 4,
   sheets: [

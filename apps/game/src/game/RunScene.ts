@@ -24,7 +24,7 @@ import {
   squashStretch,
   worldScale,
 } from "./climbView.js";
-import { POSE_FILES, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
+import { POSE_FILES, advanceWalkPhase, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
 import { LOFI_ANIM, animDisplayH, atlasRef, isAnimKey, poseGroup, selectAnim, type AnimGroup } from "./blenderAnim.js";
 import { atmosphereAt } from "./atmosphere.js";
 
@@ -34,11 +34,10 @@ const FRONT_TINT = 0.4;
 /** The pose art has its soles on the bottom row; sink a little so they press into the snow. */
 const POSE_FOOT_SINK = 5;
 /**
- * The slope container tilts everything by SLOPE_DEG, which would tip the
- * already-leaning pose art backwards. Turn the sprite most of the way back
- * upright so he leans into the hill while the feet still follow the slope.
+ * Extra tilt for the single-pose fallback. Those poses are rendered from the
+ * rig with its lean already in, like the atlas, so they take none.
  */
-const POSE_TILT = 12;
+const POSE_TILT = 0;
 /** Footstep and landing puffs alive at once (phones get fewer). */
 const MAX_PUFFS = 18;
 const MAX_PUFFS_PHONE = 10;
@@ -149,6 +148,11 @@ export class RunScene extends Phaser.Scene {
   private lastTick = -1;
   private lastX = 0;
   private speed = 12;
+  /** Walk-cycle phases kept between frames (Lofi and the ghost), and the x they were last moved at. */
+  private phase = 0;
+  private phaseX = 0;
+  private ghostPhase = 0;
+  private ghostPhaseX = 0;
   private hitAtMs = 0;
   /** Blender atlas loaded; otherwise the painted poses are shown (fallback). */
   private useRig = false;
@@ -384,10 +388,9 @@ export class RunScene extends Phaser.Scene {
     // Tumble back a little after a hit, over real time (the sim stops on the hit tick).
     const hitSpin = key === "pHit" && !this.reduceMotion ? Math.min(16, Math.max(0, this.time.now - this.hitAtMs) / 14) : 0;
     if (this.useRig) {
-      // Atlas frames carry their lean as a shear with the soles on the slope line,
-      // so the sprite takes no tilt beyond the small sway and the hit kick.
-      this.lofi.setAngle(sway - hitSpin);
-      this.lofi.y += bob;
+      // Rig frames carry their own lean, hip bob and sway with the soles on the
+      // slope line, so the sprite only takes the hit kick.
+      this.lofi.setAngle(-hitSpin);
       return;
     }
     this.lofi.setAngle(POSE_TILT + sway - hitSpin);
@@ -549,6 +552,10 @@ export class RunScene extends Phaser.Scene {
       this.landTick = -100;
       this.wasAirborne = false;
       this.wasAlive = true;
+      this.phase = 0;
+      this.phaseX = viewX;
+      this.ghostPhase = 0;
+      this.ghostPhaseX = 0;
     }
     if (snap.tick > this.lastTick && this.lastTick >= 0) {
       const v = (snap.x - this.lastX) / (snap.tick - this.lastTick);
@@ -578,7 +585,9 @@ export class RunScene extends Phaser.Scene {
     }
     this.wasAlive = snap.alive;
 
-    const phase = walkPhase(snap.x, this.speed);
+    this.phase = advanceWalkPhase(this.phase, viewX - this.phaseX, this.speed);
+    this.phaseX = viewX;
+    const phase = this.phase;
     const key = this.poseFor(st, p, phase, snap.tick - this.takeoffTick, snap.tick - this.landTick);
     this.showLofi(key, snap.tick - this.takeoffTick, snap.tick - this.landTick, phase, snap.tick);
     // Dev-only: lets headless captures confirm which pose is on screen.
@@ -676,7 +685,9 @@ export class RunScene extends Phaser.Scene {
       tag.setVisible(false);
       return;
     }
-    const phase = walkPhase(gs.x, this.speed);
+    this.ghostPhase = advanceWalkPhase(this.ghostPhase, gs.x - this.ghostPhaseX, this.speed);
+    this.ghostPhaseX = gs.x;
+    const phase = this.ghostPhase;
     const key = this.poseFor(gs, p, phase, 999, 999);
     if (this.useRig) {
       const anim = selectAnim({

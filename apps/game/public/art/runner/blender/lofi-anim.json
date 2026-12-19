@@ -1,11 +1,10 @@
 {
  "frameW": 416,
  "frameH": 320,
- "originX": 0.5865,
- "originY": 0.9938,
- "charHFrac": 0.9797,
- "scale": 0.5,
- "leanDeg": 12,
+ "originX": 0.4231,
+ "originY": 0.9812,
+ "charHFrac": 0.6017,
+ "strideFrac": 0.9294,
  "cols": 4,
  "sheets": [
   {
@@ -14,7 +13,7 @@
    "count": 24,
    "w": 1664,
    "h": 1920,
-   "kb": 456
+   "kb": 234
   },
   {
    "file": "lofi-anim-b.webp",
@@ -22,7 +21,7 @@
    "count": 24,
    "w": 1664,
    "h": 1920,
-   "kb": 412
+   "kb": 261
   },
   {
    "file": "lofi-anim-c.webp",
@@ -30,7 +29,7 @@
    "count": 23,
    "w": 1664,
    "h": 1920,
-   "kb": 451
+   "kb": 221
   }
  ],
  "groups": {

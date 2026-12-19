@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { POSE_FILES, posePath, selectPose, walkBob, walkPhase, walkUnitsPerFrame, type PoseInput } from "./poses.js";
+import { POSE_FILES, advanceWalkPhase, posePath, selectPose, walkBob, walkPhase, walkUnitsPerFrame, type PoseInput } from "./poses.js";
 
 const base: PoseInput = {
   alive: true,
@@ -52,7 +52,8 @@ describe("walk timing", () => {
     const slowTicksPerFrame = walkUnitsPerFrame(12) / 12;
     const fastTicksPerFrame = walkUnitsPerFrame(22) / 22;
     expect(fastTicksPerFrame).toBeLessThan(slowTicksPerFrame);
-    expect(fastTicksPerFrame).toBeGreaterThan(2.5);
+    // The atlas has 3 frames per cycle frame, so 2+ ticks a cycle frame stays smooth.
+    expect(fastTicksPerFrame).toBeGreaterThan(2);
   });
 
   it("wraps the phase and bobs down on the down frames", () => {
@@ -67,5 +68,19 @@ describe("walk timing", () => {
     for (const key of Object.keys(POSE_FILES) as (keyof typeof POSE_FILES)[]) {
       expect(existsSync(new URL(`../../public/${posePath(key)}`, import.meta.url))).toBe(true);
     }
+  });
+
+  it("advances the walk phase smoothly by distance, whatever the total distance", () => {
+    // Far into a run with a speed that wobbles, each frame still moves the cycle a little.
+    let phase = 0;
+    for (let i = 0; i < 200; i++) {
+      const speed = 9 + Math.sin(i) * 0.4;
+      const next = advanceWalkPhase(phase, 9, speed);
+      const step = (next - phase + 8) % 8;
+      expect(step).toBeGreaterThan(0.2);
+      expect(step).toBeLessThan(0.35);
+      phase = next;
+    }
+    expect(advanceWalkPhase(3, 1e6, 9)).toBe(0);
   });
 });
