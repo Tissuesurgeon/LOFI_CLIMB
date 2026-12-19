@@ -1,84 +1,93 @@
 {
- "frameW": 265,
- "frameH": 292,
- "originX": 0.5497,
- "originY": 0.919,
- "fps": 24,
- "standTopPx800": 138,
+ "frameW": 416,
+ "frameH": 320,
+ "originX": 0.5865,
+ "originY": 0.9938,
+ "charHFrac": 0.9797,
+ "scale": 0.5,
+ "leanDeg": 12,
+ "cols": 4,
  "sheets": [
   {
    "file": "lofi-anim-a.webp",
    "first": 0,
-   "count": 48,
-   "w": 1855,
-   "h": 2044,
-   "kb": 635
+   "count": 24,
+   "w": 1664,
+   "h": 1920,
+   "kb": 456
   },
   {
    "file": "lofi-anim-b.webp",
+   "first": 24,
+   "count": 24,
+   "w": 1664,
+   "h": 1920,
+   "kb": 412
+  },
+  {
+   "file": "lofi-anim-c.webp",
    "first": 48,
-   "count": 48,
-   "w": 1855,
-   "h": 2044,
-   "kb": 632
+   "count": 23,
+   "w": 1664,
+   "h": 1920,
+   "kb": 451
   }
  ],
  "groups": {
   "walk": {
    "start": 0,
-   "count": 20,
+   "count": 24,
    "loop": true
   },
   "jump_crouch": {
-   "start": 20,
+   "start": 24,
    "count": 3,
    "loop": false
   },
   "jump_pushoff": {
-   "start": 23,
+   "start": 27,
    "count": 3,
    "loop": false
   },
   "jump_rise": {
-   "start": 26,
-   "count": 10,
+   "start": 30,
+   "count": 6,
    "loop": true
   },
   "jump_apex": {
    "start": 36,
-   "count": 10,
+   "count": 4,
    "loop": true
   },
   "jump_apex_high": {
-   "start": 46,
-   "count": 10,
-   "loop": true
+   "start": 40,
+   "count": 4,
+   "loop": false
   },
   "jump_fall": {
-   "start": 56,
-   "count": 10,
+   "start": 44,
+   "count": 4,
    "loop": true
   },
   "jump_land": {
-   "start": 66,
+   "start": 48,
    "count": 4,
    "loop": false
   },
   "jump_recover": {
-   "start": 70,
-   "count": 6,
+   "start": 52,
+   "count": 5,
    "loop": false
   },
   "duck": {
-   "start": 76,
-   "count": 10,
+   "start": 57,
+   "count": 6,
    "loop": true
   },
   "hit": {
-   "start": 86,
-   "count": 10,
+   "start": 63,
+   "count": 8,
    "loop": false
   }
- },
- "charHFrac": 0.7819
+ }
 }

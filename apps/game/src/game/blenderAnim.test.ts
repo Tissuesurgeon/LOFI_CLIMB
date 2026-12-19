@@ -8,6 +8,7 @@ const base: AnimInput = {
   walkPhase: 0,
   ticksSinceTakeoff: 100,
   ticksSinceLand: 100,
+  ticksInGroup: 0,
   nowMs: 0,
   msSinceHit: 0,
   reduceMotion: false,
@@ -20,8 +21,8 @@ describe("blender Lofi animation", () => {
       expect(g.start).toBe(next);
       next += g.count;
     }
-    expect(next).toBe(96);
-    expect(LOFI_ANIM.sheets.reduce((n, s) => n + s.count, 0)).toBe(96);
+    expect(next).toBe(71);
+    expect(LOFI_ANIM.sheets.reduce((n, s) => n + s.count, 0)).toBe(71);
     for (const s of LOFI_ANIM.sheets) {
       expect(existsSync(new URL(`../../public/${s.path}`, import.meta.url))).toBe(true);
       // each atlas stays within 2048 px a side
@@ -37,27 +38,33 @@ describe("blender Lofi animation", () => {
     expect(poseGroup("pScramble")).toBe("walk");
   });
 
-  it("walks all 20 frames over one walk phase cycle", () => {
-    const frames = new Set(Array.from({ length: 40 }, (_, k) => selectAnim({ ...base, walkPhase: (k / 40) * 8 }).frame));
-    expect(frames.size).toBe(20);
+  it("walks all 24 frames over one walk phase cycle, with each painted key on its own frame", () => {
+    const frames = new Set(Array.from({ length: 48 }, (_, k) => selectAnim({ ...base, walkPhase: (k / 48) * 8 }).frame));
+    expect(frames.size).toBe(24);
+    expect(selectAnim({ ...base, walkPhase: 2 }).frame).toBe(6);
   });
 
   it("follows takeoff and landing ticks to the end of each group", () => {
     expect(selectAnim({ ...base, key: "pJump1", ticksSinceTakeoff: 0 }).frame).toBe(0);
     expect(selectAnim({ ...base, key: "pJump2", ticksSinceTakeoff: TAKEOFF_PUSH_TICKS - 1 }).frame).toBe(2);
     expect(selectAnim({ ...base, key: "pJump7", ticksSinceLand: 0 }).frame).toBe(0);
-    expect(selectAnim({ ...base, key: "pJump8", ticksSinceLand: RECOVER_TICKS - 1 }).frame).toBe(5);
+    expect(selectAnim({ ...base, key: "pJump8", ticksSinceLand: RECOVER_TICKS - 1 }).frame).toBe(4);
   });
 
-  it("loops the air holds by time and holds the last hit frame", () => {
-    const a = selectAnim({ ...base, key: "pJump4", nowMs: 0 });
-    const b = selectAnim({ ...base, key: "pJump4", nowMs: 1000 / 24 * 3 + 1 });
-    expect(a.group).toBe("jump_apex");
-    expect(b.frame).toBe(3);
-    expect(selectAnim({ ...base, key: "pHit", msSinceHit: 5000 }).frame).toBe(9);
-    expect(atlasFrame("hit", 9)).toBe(95);
+  it("plays apex-high through once on sim ticks and loops the other air holds on time", () => {
+    expect(selectAnim({ ...base, key: "pJump5", ticksInGroup: 0 })).toEqual({ group: "jump_apex_high", frame: 0 });
+    expect(selectAnim({ ...base, key: "pJump5", ticksInGroup: 5 }).frame).toBe(2);
+    expect(selectAnim({ ...base, key: "pJump5", ticksInGroup: 500 }).frame).toBe(3);
+    expect(selectAnim({ ...base, key: "pJump3", ticksInGroup: 500, nowMs: (1000 / 12) * 7 + 1 }).frame).toBe(1);
+  });
+
+  it("loops the duck hold by time and holds the last hit frame", () => {
+    expect(selectAnim({ ...base, key: "pDuck", nowMs: (1000 / 12) * 3 + 1 }).frame).toBe(3);
+    expect(selectAnim({ ...base, key: "pHit", msSinceHit: 5000 }).frame).toBe(7);
+    expect(atlasFrame("hit", 7)).toBe(70);
     expect(atlasRef("walk", 0)).toEqual({ key: "lofiAnimA", frame: 0 });
-    expect(atlasRef("hit", 9)).toEqual({ key: "lofiAnimB", frame: 47 });
+    expect(atlasRef("jump_rise", 0)).toEqual({ key: "lofiAnimB", frame: 6 });
+    expect(atlasRef("hit", 7)).toEqual({ key: "lofiAnimC", frame: 22 });
     expect(isAnimKey("lofiAnimB")).toBe(true);
     expect(isAnimKey("pHit")).toBe(false);
   });

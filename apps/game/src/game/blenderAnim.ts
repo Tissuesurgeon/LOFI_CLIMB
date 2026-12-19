@@ -1,40 +1,52 @@
 /**
- * Blender-rigged Lofi animation v4 (apps/game/public/art/runner/blender/lofi-anim-{a,b}.webp).
- * Two atlases of 283x282 frames rendered on the 22 degree slope, grouped by state
- * so the scene can pick frames from the real sim state. Visual only: it never
- * changes the sim. The painted poses in poses.ts stay as the fallback.
+ * Lofi runner animation v5 (apps/game/public/art/runner/blender/lofi-anim-{a,b,c}.webp).
+ * Built by apps/game/art-src/lofi: the painted keys, FILM in-betweens, and a
+ * Blender pass that bends the scarf tails in a travelling wind wave and shears
+ * the body into its lean, so the soles stay on the slope line (the scene adds
+ * no tilt of its own). Frames are grouped by state, so the scene picks frames
+ * from the real sim state. Visual only: it never changes the sim. The
+ * painted poses in poses.ts stay as the fallback.
  */
 import { LAND_TICKS, RECOVER_TICKS, TAKEOFF_CROUCH_TICKS, TAKEOFF_PUSH_TICKS, WALK_KEYS, type PoseKey } from "./poses.js";
 
 export const LOFI_ANIM = {
-  frameW: 265,
-  frameH: 292,
-  /** Feet (on the slope line) as a fraction of the frame. */
-  originX: 0.5497,
-  originY: 0.919,
+  frameW: 416,
+  frameH: 320,
+  /** Feet centre as a fraction of the frame (the painted canvas centre, sole row). */
+  originX: 0.5865,
+  originY: 0.9938,
+  /** Hit tumble frame rate. */
   fps: 24,
+  /** Air and duck holds (scarf flutter) frame rate. */
+  holdFps: 12,
   /** Standing height (feet to head top) as a fraction of the frame height. */
-  charHFrac: 0.7819,
-  /** Two atlases of at most 2048 px a side (7 columns each) so phones can hold them. */
-  cols: 7,
+  charHFrac: 0.9797,
+  /** Atlases of at most 2048 px a side (4 columns, 6 rows) so phones can hold them. */
+  cols: 4,
   sheets: [
-    { key: "lofiAnimA", path: "art/runner/blender/lofi-anim-a.webp", first: 0, count: 48 },
-    { key: "lofiAnimB", path: "art/runner/blender/lofi-anim-b.webp", first: 48, count: 48 },
+    { key: "lofiAnimA", path: "art/runner/blender/lofi-anim-a.webp", first: 0, count: 24 },
+    { key: "lofiAnimB", path: "art/runner/blender/lofi-anim-b.webp", first: 24, count: 24 },
+    { key: "lofiAnimC", path: "art/runner/blender/lofi-anim-c.webp", first: 48, count: 23 },
   ],
   groups: {
-    walk: { start: 0, count: 20, loop: true },
-    jump_crouch: { start: 20, count: 3, loop: false },
-    jump_pushoff: { start: 23, count: 3, loop: false },
-    jump_rise: { start: 26, count: 10, loop: true },
-    jump_apex: { start: 36, count: 10, loop: true },
-    jump_apex_high: { start: 46, count: 10, loop: true },
-    jump_fall: { start: 56, count: 10, loop: true },
-    jump_land: { start: 66, count: 4, loop: false },
-    jump_recover: { start: 70, count: 6, loop: false },
-    duck: { start: 76, count: 10, loop: true },
-    hit: { start: 86, count: 10, loop: false },
+    walk: { start: 0, count: 24, loop: true },
+    jump_crouch: { start: 24, count: 3, loop: false },
+    jump_pushoff: { start: 27, count: 3, loop: false },
+    jump_rise: { start: 30, count: 6, loop: true },
+    jump_apex: { start: 36, count: 4, loop: true },
+    jump_apex_high: { start: 40, count: 4, loop: false },
+    jump_fall: { start: 44, count: 4, loop: true },
+    jump_land: { start: 48, count: 4, loop: false },
+    jump_recover: { start: 52, count: 5, loop: false },
+    duck: { start: 57, count: 6, loop: true },
+    hit: { start: 63, count: 8, loop: false },
   },
 } as const;
+
+/** Sim ticks each frame of a play-once air group is shown (the last frame holds). */
+const AIR_TICKS_PER_FRAME: Partial<Record<AnimGroup, number>> = {
+  jump_apex_high: 2,
+};
 
 export type AnimGroup = keyof typeof LOFI_ANIM.groups;
 
@@ -70,7 +82,9 @@ export interface AnimInput {
   walkPhase: number;
   ticksSinceTakeoff: number;
   ticksSinceLand: number;
-  /** Real milliseconds: drives the looping air/duck holds (and the scarf) and the hit tumble. */
+  /** Sim ticks since the current group began (apex-high plays through once on these). */
+  ticksInGroup: number;
+  /** Real milliseconds: drives the air and duck holds (scarf flutter) and the hit tumble. */
   nowMs: number;
   msSinceHit: number;
   reduceMotion: boolean;
@@ -85,7 +99,9 @@ export function selectAnim(i: AnimInput): { group: AnimGroup; frame: number } {
   const group = poseGroup(i.key);
   const g = LOFI_ANIM.groups[group];
   if (i.reduceMotion) return { group, frame: group === "hit" ? g.count - 1 : 0 };
-  const loopFrame = Math.floor((i.nowMs / 1000) * LOFI_ANIM.fps) % g.count;
+  const air = AIR_TICKS_PER_FRAME[group];
+  if (air) return { group, frame: clampIdx(Math.max(0, i.ticksInGroup) / air, g.count) };
+  const loopFrame = Math.floor((i.nowMs / 1000) * LOFI_ANIM.holdFps) % g.count;
   switch (group) {
     case "walk":
       return { group, frame: clampIdx((i.walkPhase / WALK_KEYS.length) * g.count, g.count) };

@@ -25,7 +25,7 @@ import {
   worldScale,
 } from "./climbView.js";
 import { POSE_FILES, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
-import { LOFI_ANIM, animDisplayH, atlasRef, isAnimKey, selectAnim } from "./blenderAnim.js";
+import { LOFI_ANIM, animDisplayH, atlasRef, isAnimKey, poseGroup, selectAnim, type AnimGroup } from "./blenderAnim.js";
 import { atmosphereAt } from "./atmosphere.js";
 
 const SKY = 0xb7dff9;
@@ -152,6 +152,9 @@ export class RunScene extends Phaser.Scene {
   private hitAtMs = 0;
   /** Blender atlas loaded; otherwise the painted poses are shown (fallback). */
   private useRig = false;
+  /** The atlas group on screen and the sim tick it started, so air poses play through in order. */
+  private animGroup: AnimGroup | null = null;
+  private animGroupTick = 0;
 
   constructor() {
     super("run");
@@ -381,20 +384,26 @@ export class RunScene extends Phaser.Scene {
     // Tumble back a little after a hit, over real time (the sim stops on the hit tick).
     const hitSpin = key === "pHit" && !this.reduceMotion ? Math.min(16, Math.max(0, this.time.now - this.hitAtMs) / 14) : 0;
     if (this.useRig) {
-      // Frames are rendered on the 22 degree slope with the walk bob baked in: undo the
-      // container tilt fully and keep only a little extra bob/sway and a short hit kick.
-      this.lofi.setAngle(-SLOPE_DEG + sway * 0.5 - hitSpin * 0.4);
-      this.lofi.y += bob * 0.35;
+      // Atlas frames carry their lean as a shear with the soles on the slope line,
+      // so the sprite takes no tilt beyond the small sway and the hit kick.
+      this.lofi.setAngle(sway - hitSpin);
+      this.lofi.y += bob;
       return;
     }
     this.lofi.setAngle(POSE_TILT + sway - hitSpin);
     this.lofi.y += bob;
   }
 
-  private showLofi(key: string, ticksSinceTakeoff = 999, ticksSinceLand = 999, phase = 0) {
+  private showLofi(key: string, ticksSinceTakeoff = 999, ticksSinceLand = 999, phase = 0, tick = 0) {
     if (!this.lofi) return;
     if (this.useRig) {
+      const group = poseGroup(key as PoseKey);
+      if (group !== this.animGroup || tick < this.animGroupTick) {
+        this.animGroup = group;
+        this.animGroupTick = tick;
+      }
       const a = selectAnim({
+        ticksInGroup: tick - this.animGroupTick,
         key: key as PoseKey,
         walkPhase: phase,
         ticksSinceTakeoff,
@@ -571,7 +580,7 @@ export class RunScene extends Phaser.Scene {
 
     const phase = walkPhase(snap.x, this.speed);
     const key = this.poseFor(st, p, phase, snap.tick - this.takeoffTick, snap.tick - this.landTick);
-    this.showLofi(key, snap.tick - this.takeoffTick, snap.tick - this.landTick, phase);
+    this.showLofi(key, snap.tick - this.takeoffTick, snap.tick - this.landTick, phase, snap.tick);
     // Dev-only: lets headless captures confirm which pose is on screen.
     if (import.meta.env.DEV) (window as unknown as { __lofiPose?: string }).__lofiPose = key;
     this.applySquash(snap.tick, snap.alive && !snap.ducking);
@@ -671,6 +680,7 @@ export class RunScene extends Phaser.Scene {
     const key = this.poseFor(gs, p, phase, 999, 999);
     if (this.useRig) {
       const anim = selectAnim({
+        ticksInGroup: 999,
         key: key as PoseKey,
         walkPhase: phase,
         ticksSinceTakeoff: 999,
@@ -682,7 +692,7 @@ export class RunScene extends Phaser.Scene {
       const ref = atlasRef(anim.group, anim.frame);
       img.setTexture(ref.key, ref.frame);
       img.setOrigin(LOFI_ANIM.originX, LOFI_ANIM.originY);
-      img.setAngle(-SLOPE_DEG);
+      img.setAngle(0);
     } else {
       if (img.texture.key !== key) img.setTexture(key);
       img.setOrigin(0.5, 1);
