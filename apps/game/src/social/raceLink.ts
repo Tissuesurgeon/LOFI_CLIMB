@@ -8,7 +8,8 @@ import { DEFAULT_PARAMS, fromHex, simulate, toHex, weekFromSeed } from "@lofi/si
 import { practiceParams, type PracticeGhost } from "../game/practice.js";
 
 export const RACE_HASH_KEY = "race";
-const VERSION = 1;
+/** 2: runs under the older jump rules would replay to a different score, so version 1 links are refused. */
+const VERSION = 2;
 /** Far above any real run's log, and short enough for every browser and chat app. */
 export const MAX_RACE_CHARS = 12_000;
 

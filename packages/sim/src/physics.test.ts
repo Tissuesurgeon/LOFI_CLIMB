@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jumpArc, KIND, speedAt, type CourseSource, type Entry } from "./course.js";
 import { ACTION, type Action } from "./log.js";
-import { applyModifier, type Params } from "./params.js";
+import { applyModifier, DEFAULT_PARAMS as PLAYABLE, type Params } from "./params.js";
 import { CLASSIC_PARAMS as DEFAULT_PARAMS } from "./classicParams.fixture.js";
 import { cloneState, createState, type State } from "./state.js";
 import { applyAction, step } from "./step.js";
@@ -79,6 +79,23 @@ describe("jump", () => {
     const normal = landedAt(play(P, { 0: [JUMP_DOWN], 12: [JUMP_UP] }, 60));
     const fast = landedAt(play(P, { 0: [JUMP_DOWN], 12: [JUMP_UP, DUCK_DOWN] }, 60));
     expect(fast).toBeLessThan(normal);
+  });
+
+  it("falls faster than it rises in the playable table", () => {
+    const tap = play(PLAYABLE, { 0: [JUMP_DOWN, JUMP_UP] }, 80);
+    const hold = play(PLAYABLE, { 0: [JUMP_DOWN] }, 80);
+    expect([peak(tap), landedAt(tap)]).toEqual([256, 29]);
+    expect([peak(hold), landedAt(hold)]).toEqual([406, 38]);
+    for (const frames of [tap, hold]) {
+      const top = frames.findIndex((f) => f.y === peak(frames));
+      expect(landedAt(frames) - top).toBeLessThan(top + 1);
+    }
+  });
+
+  it("clears the first small snowball with a tap", () => {
+    // At the starting speed Lofi's box overlaps an 80-wide ball for 200 / 9 ticks.
+    const over = play(PLAYABLE, { 0: [JUMP_DOWN, JUMP_UP] }, 80).filter((f) => f.y >= PLAYABLE.spikeHMax).length;
+    expect(over * PLAYABLE.v0).toBeGreaterThan(PLAYABLE.spikeWMax + PLAYABLE.lofiW);
   });
 
   it("jumps higher in Low Gravity week", () => {

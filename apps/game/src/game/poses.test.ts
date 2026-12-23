@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { POSE_FILES, advanceWalkPhase, posePath, selectPose, walkBob, walkPhase, walkUnitsPerFrame, type PoseInput } from "./poses.js";
+import { POSE_FILES, advanceWalkPhase, landingTicks, posePath, selectPose, walkBob, walkPhase, walkUnitsPerFrame, type PoseInput } from "./poses.js";
 
 const base: PoseInput = {
   alive: true,
@@ -54,6 +54,21 @@ describe("walk timing", () => {
     expect(fastTicksPerFrame).toBeLessThan(slowTicksPerFrame);
     // The atlas has 3 frames per cycle frame, so 2+ ticks a cycle frame stays smooth.
     expect(fastTicksPerFrame).toBeGreaterThan(2);
+  });
+
+  it("runs with a longer stride at a readable cadence", () => {
+    for (const v of [14, 18, 22, 26]) {
+      const cyclesPerSecond = (v / (walkUnitsPerFrame(v, "run") * 8)) * 60;
+      expect(cyclesPerSecond).toBeGreaterThan(1.8);
+      expect(cyclesPerSecond).toBeLessThan(3.3);
+      // within 15% of the planted stride, so the feet do not visibly slide
+      expect(Math.abs(walkUnitsPerFrame(v, "run") / 54 - 1)).toBeLessThan(0.15);
+    }
+  });
+
+  it("lands longer when hard and quicker at speed", () => {
+    expect(landingTicks(true, 9).recover).toBeGreaterThan(landingTicks(false, 9).recover);
+    expect(landingTicks(false, 22).recover).toBeLessThan(landingTicks(false, 9).recover);
   });
 
   it("wraps the phase and bobs down on the down frames", () => {

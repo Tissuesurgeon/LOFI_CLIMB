@@ -18,6 +18,7 @@ export const CLASSIC_PARAMS: Params = Object.freeze({
   gravityHold: 2,
   holdMax: 10,
   gravityFast: 8,
+  gravityFall: 4,
   minJumpGapTicks: 3,
   gapTicks: 40,
   startX: 2_000,

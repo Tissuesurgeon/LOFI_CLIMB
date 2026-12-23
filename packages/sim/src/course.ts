@@ -53,7 +53,7 @@ export function jumpArc(p: Params): number[] {
     else if (vmag >= y) break;
     else y -= vmag;
     arc.push(y);
-    let g = p.gravity;
+    let g = rising ? p.gravity : p.gravityFall;
     if (rising && hold < p.holdMax) {
       g = p.gravityHold;
       hold += 1;

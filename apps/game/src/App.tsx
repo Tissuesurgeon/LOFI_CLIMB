@@ -151,6 +151,8 @@ export function App(props: { device: Device }) {
   const [touch, setTouch] = useState(false);
   const [ghost, setGhost] = useState<PracticeGhost | null>(null);
   const [runs, setRuns] = useState<PracticeRunRecord[]>([]);
+  /** When the latest run ended, to mark it on the board. */
+  const [lastRunAt, setLastRunAt] = useState<number | undefined>(undefined);
   const [pops, setPops] = useState<Pop[]>(DEMO ? [DEMO_POP] : []);
   const [tip, setTip] = useState<string | null>(null);
   const [kind, setKind] = useState<RunKind>("practice");
@@ -163,6 +165,10 @@ export function App(props: { device: Device }) {
   const racingRef = useRef(false);
   const lastGhostRef = useRef<PracticeGhost | null>(null);
   const freezeUntilRef = useRef(0);
+  /** The live run has already passed the best score, so Lofi cheers for it once. */
+  const passedBestRef = useRef(false);
+  /** The run-over card waits for the crash to play out. */
+  const [cardReady, setCardReady] = useState(false);
   const kindRef = useRef<RunKind>(kind);
   kindRef.current = kind;
   const dailyRef = useRef(daily);
@@ -425,6 +431,10 @@ export function App(props: { device: Device }) {
       const prev = prevPosRef.current;
       scene.paint(run, next, { prevX: prev.x, prevY: prev.y, alpha: acc / TICK_MS }, ghostRunRef.current);
       if (events.length > 0) handleEvents(events, run);
+      if (!passedBestRef.current && best > 0 && next.alive && next.points > best) {
+        passedBestRef.current = true;
+        scene.cheer(next.tick);
+      }
       if (next.alive) checkTips(run);
       if (!next.alive) {
         if (overAtRef.current !== 0) return;
@@ -454,7 +464,11 @@ export function App(props: { device: Device }) {
           points: finished.result.points,
           week: run.week,
           name: isDaily ? `Daily #${dailyNumber(today)}` : next.modifierName,
+          distanceM: next.distanceM,
+          kind: isDaily ? "daily" : "practice",
+          at: overAtRef.current,
         });
+        setLastRunAt(overAtRef.current);
         setRuns(saved);
         void device.storage.set(RUNS_KEY, JSON.stringify(saved));
         setTip(null);
@@ -493,6 +507,13 @@ export function App(props: { device: Device }) {
     return () => cancelAnimationFrame(frame);
   }, [mode]);
 
+  useEffect(() => {
+    setCardReady(false);
+    if (mode !== "over") return;
+    const timer = window.setTimeout(() => setCardReady(true), sceneRef.current?.crashMs() ?? 0);
+    return () => window.clearTimeout(timer);
+  }, [mode]);
+
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const bestRef = useRef(best);
@@ -507,6 +528,7 @@ export function App(props: { device: Device }) {
 
   function beginRun(seed?: bigint, nextKind: RunKind = "practice", friend?: PracticeGhost) {
     overAtRef.current = 0;
+    passedBestRef.current = false;
     freezeUntilRef.current = 0;
     racingRef.current = Boolean(friend);
     setRacing(Boolean(friend));
@@ -737,22 +759,21 @@ export function App(props: { device: Device }) {
   const playing = mode === "play" && !paused && countdown === 0;
   const showGame = mode === "play" || mode === "over" || mode === "start";
   const weekRuns = runs.filter((run) => run.week === (snap?.week ?? 0));
-  const scored = mode === "play" || mode === "over" ? (snap?.points ?? 0) : best;
-  const rank = weekRuns.length === 0 ? null : liveRank(weekRuns, snap?.week ?? 0, scored);
+  const rank = mode !== "over" || weekRuns.length === 0 ? null : liveRank(weekRuns, snap?.week ?? 0, snap?.points ?? 0);
   const canRace = ghost !== null && ghost.points > 0 && GhostRunner.from(ghost) !== null;
   const hud = snap ? (
     <Hud
       snap={snap}
       best={best}
       practice
-      rank={rank}
+      runCount={weekRuns.length}
       showHint={playing && runRef.current !== null && runRef.current.jumpCount < 5 && tip === null}
       touch={touch}
       pops={mode === "play" || (DEMO && mode === "start") ? pops : []}
       combo={mode === "play" ? snap.nearStreak : 0}
       tip={playing ? tip : null}
       flashPoints={mode === "play" && flashPoints}
-      onBoard={() => setBoardOpen(true)}
+      onBoard={mode === "start" ? () => setBoardOpen(true) : undefined}
       onPause={playing ? pause : undefined}
     />
   ) : null;
@@ -793,6 +814,7 @@ export function App(props: { device: Device }) {
               dailyFirst={DAILY_LAUNCH}
               dailyNumber={dailyNumber(dayOf(Date.now()))}
               dailyBest={daily?.points ?? null}
+              best={best}
               rival={rival ? { points: rival.points, distanceM: rival.distanceM } : null}
               onRace={beginRace}
               raceBroken={RACE_CODE !== null && rival === null}
@@ -803,12 +825,14 @@ export function App(props: { device: Device }) {
             <PauseCard onResume={resume} onSettings={() => setSettingsOpen(true)} touch={touch} />
           ) : null}
           {mode === "play" && countdown > 0 ? <Countdown value={countdown} /> : null}
-          {mode === "over" && snap && !settingsOpen ? (
+          {mode === "over" && cardReady && snap && !settingsOpen ? (
             <RunOver
               snap={snap}
               best={best}
               newBest={newBest}
               rank={rank}
+              onBoard={() => setBoardOpen(true)}
+              still={settings.reduceMotion}
               onAgain={restart}
               onRace={canRace && kind === "practice" && !racing ? raceBest : undefined}
               touch={touch}
@@ -832,7 +856,7 @@ export function App(props: { device: Device }) {
             <Board
               title={snap?.modifierName ?? "Practice"}
               week={snap?.week ?? 0}
-              rows={weekBoard(runs, snap?.week ?? 0)}
+              rows={weekBoard(runs, snap?.week ?? 0, lastRunAt)}
               onClose={() => setBoardOpen(false)}
             />
           ) : null}

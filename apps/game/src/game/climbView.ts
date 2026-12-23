@@ -64,14 +64,16 @@ export function ballClass(sizeUnits: number): BallClass {
 /**
  * Visual-only squash and stretch. Scale the sprite with its origin at the
  * feet; the sim body is never touched. Takeoff stretches tall, landing
- * squashes wide, each for a few ticks.
+ * squashes wide, each for a few ticks. A heavier landing (weight 0..1)
+ * squashes deeper and for longer.
  */
-export function squashStretch(ticksSinceTakeoff: number, ticksSinceLand: number): { sx: number; sy: number } {
+export function squashStretch(ticksSinceTakeoff: number, ticksSinceLand: number, weight = 0.4): { sx: number; sy: number } {
   const TAKEOFF = 8;
-  const LAND = 9;
+  const LAND = 7 + 5 * weight;
   if (ticksSinceLand >= 0 && ticksSinceLand < LAND) {
     const k = 1 - ticksSinceLand / LAND;
-    return { sx: 1 + 0.14 * k, sy: 1 - 0.14 * k };
+    const amount = (0.08 + 0.15 * weight) * k;
+    return { sx: 1 + amount, sy: 1 - amount };
   }
   if (ticksSinceTakeoff >= 0 && ticksSinceTakeoff < TAKEOFF) {
     const k = 1 - ticksSinceTakeoff / TAKEOFF;

@@ -25,9 +25,10 @@ import {
 } from "@lofi/sim";
 import { diffEvents, probeOf, type RunEvent } from "./runEvents.js";
 
-export const PRACTICE_BEST_KEY = "lofi-jump.practiceBest";
-export const PRACTICE_GHOST_KEY = "lofi-jump.practiceGhost";
-export const RUNS_KEY = "lofi-jump.practiceRuns";
+/** v2: the jump rules changed, so older scores and input logs no longer replay the same. */
+export const PRACTICE_BEST_KEY = "lofi-jump.practiceBest.v2";
+export const PRACTICE_GHOST_KEY = "lofi-jump.practiceGhost.v2";
+export const RUNS_KEY = "lofi-jump.practiceRuns.v2";
 
 export interface PracticeGhost {
   seed: string;
@@ -37,10 +38,18 @@ export interface PracticeGhost {
   name: string;
 }
 
+export type BoardKind = "practice" | "daily";
+
+/** One of your own runs on the weekly board. Runs saved by older versions lack the metres and the time. */
 export interface BoardRow {
+  place: number;
   name: string;
   points: number;
-  you?: boolean;
+  kind: BoardKind;
+  distanceM?: number;
+  at?: number;
+  /** The run that just finished. */
+  latest?: boolean;
 }
 
 /** One finished practice run stored on this device. */
@@ -48,6 +57,10 @@ export interface PracticeRunRecord {
   points: number;
   week: number;
   name: string;
+  distanceM?: number;
+  kind?: BoardKind;
+  /** When it ended, in ms since 1970. */
+  at?: number;
 }
 
 export interface PracticeSnapshot {
@@ -67,6 +80,8 @@ export interface PracticeSnapshot {
   modifierId: number;
   modifierName: string;
   objectiveLabel: string;
+  /** The sim stat the objective counts, such as "owls" or "distanceM". */
+  objectiveStat: string;
   objectiveProgress: number;
   objectiveTarget: number;
 }
@@ -170,6 +185,7 @@ export function snapshotOf(run: PracticeRun): PracticeSnapshot {
     modifierId: run.modifier,
     modifierName: MODIFIERS[run.modifier]!.name,
     objectiveLabel: label,
+    objectiveStat: obj.stat,
     objectiveProgress: progress,
     objectiveTarget: obj.target,
   };
@@ -231,6 +247,15 @@ export function formatPoints(points: number): string {
   return points.toString().padStart(5, "0").replace(/(\d)(?=(\d{3})+$)/g, "$1,");
 }
 
+/** A score for reading rather than counting up: "4,820", without the leading zeros. */
+export function formatScore(points: number): string {
+  return Math.max(0, Math.floor(points)).toLocaleString("en-US");
+}
+
+function wholeNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function parseRuns(raw: string | null): PracticeRunRecord[] {
   if (!raw) return [];
   try {
@@ -246,7 +271,14 @@ export function parseRuns(raw: string | null): PracticeRunRecord[] {
       if (!Number.isSafeInteger(points) || points < 0 || !Number.isSafeInteger(week) || week < 0 || name.length === 0) {
         continue;
       }
-      runs.push({ points, week, name });
+      runs.push({
+        points,
+        week,
+        name,
+        ...(wholeNumber(record.distanceM) ? { distanceM: record.distanceM } : {}),
+        ...(record.kind === "daily" || record.kind === "practice" ? { kind: record.kind } : {}),
+        ...(wholeNumber(record.at) ? { at: record.at } : {}),
+      });
     }
     return runs;
   } catch {
@@ -254,21 +286,38 @@ export function parseRuns(raw: string | null): PracticeRunRecord[] {
   }
 }
 
-/** Keep the highest practice runs. Older mock boards are not accepted here. */
+/** How many runs each week keeps, and how many weeks are kept. */
+export const RUNS_PER_WEEK = 10;
+export const WEEKS_KEPT = 4;
+
+/** Add a run. Each week keeps its own best, so a strong old week never pushes out this week's runs. */
 export function rememberRun(runs: readonly PracticeRunRecord[], next: PracticeRunRecord): PracticeRunRecord[] {
-  return [...runs, next].sort((a, b) => b.points - a.points || a.week - b.week).slice(0, 20);
+  const all = [...runs, next].sort((a, b) => b.points - a.points || a.week - b.week);
+  const weeks = [...new Set(all.map((run) => run.week))].sort((a, b) => b - a).slice(0, WEEKS_KEPT);
+  const kept = new Map(weeks.map((week) => [week, 0]));
+  return all.filter((run) => {
+    const count = kept.get(run.week);
+    if (count === undefined || count >= RUNS_PER_WEEK) return false;
+    kept.set(run.week, count + 1);
+    return true;
+  });
 }
 
-/** This week's real runs, best first. The top score is yours. */
-export function weekBoard(runs: readonly PracticeRunRecord[], week: number): BoardRow[] {
+/** This week's runs on this device, best first. `latestAt` marks the run that just finished. */
+export function weekBoard(runs: readonly PracticeRunRecord[], week: number, latestAt?: number): BoardRow[] {
   return runs
     .filter((run) => run.week === week)
     .sort((a, b) => b.points - a.points)
-    .slice(0, 8)
+    .slice(0, RUNS_PER_WEEK)
     .map((run, index) => ({
+      place: index + 1,
       name: run.name,
       points: run.points,
-      ...(index === 0 ? { you: true as const } : {}),
+      // Older saves only say so in the name.
+      kind: run.kind ?? (run.name.startsWith("Daily #") ? "daily" : "practice"),
+      ...(run.distanceM === undefined ? {} : { distanceM: run.distanceM }),
+      ...(run.at === undefined ? {} : { at: run.at }),
+      ...(run.at !== undefined && run.at === latestAt ? { latest: true as const } : {}),
     }));
 }
 

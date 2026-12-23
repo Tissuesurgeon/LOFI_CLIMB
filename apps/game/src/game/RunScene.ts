@@ -4,7 +4,7 @@
  * that travel down the slope toward him.
  */
 import Phaser from "phaser";
-import { KIND, type Entry, type Flake, type Obstacle, type Params } from "@lofi/sim";
+import { KIND, speedAt, type Entry, type Flake, type Obstacle, type Params } from "@lofi/sim";
 import type { PracticeRun, PracticeSnapshot } from "./practice.js";
 import type { GhostRunner } from "./ghost.js";
 import type { RunEvent } from "./runEvents.js";
@@ -24,9 +24,12 @@ import {
   squashStretch,
   worldScale,
 } from "./climbView.js";
-import { POSE_FILES, advanceWalkPhase, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
-import { LOFI_ANIM, animDisplayH, atlasRef, isAnimKey, poseGroup, selectAnim, type AnimGroup } from "./blenderAnim.js";
-import { atmosphereAt } from "./atmosphere.js";
+import { CAMERA_FOLLOW, CRASH, CRASH_MS, HARD_LANDING, LOOK_AHEAD, Spring, crashAt, landingWeight, ballChunks, snowArc, speedShare } from "./feel.js";
+import { newStride, stepStride, type Stride } from "./gait.js";
+import { POSE_FILES, landingTicks, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
+import { LOFI_HEAD, LOFI_LIDS } from "./lofiHead.js";
+import { DUCK_IN_TICKS, DUCK_OUT_TICKS, LOFI_ANIM, animDisplayH, atlasFrame, atlasRef, blinkAt, isAnimKey, poseGroup, selectAnim, type AnimGroup, type AnimInput } from "./blenderAnim.js";
+import { atmosphereAt, BLEND_M, PHASE_M, PHASES, phaseShare, type PhaseName } from "./atmosphere.js";
 
 const SKY = 0xb7dff9;
 /** Share of the sky tint laid over the trail and Lofi, so hazards stay easy to read. */
@@ -49,16 +52,48 @@ const BALL_SINK = 12;
 /** Most world objects drawn per frame, and background snow dots (fewer on phones). */
 const MAX_DRAWN_ENTRIES = 14;
 const ART = {
-  far: "art/runner/mountains-far-seam.webp",
-  mid: "art/runner/mountains-mid-seam.webp",
-  trail: "art/runner/trail.webp",
-  owl: "art/runner/owl.webp",
-  owlFlap: "art/runner/owl-flap.webp",
-  owlFlapUp: "art/runner/owl-flap-up.png",
-  snowball: "art/runner/snowball.png",
+  far: "art/runner/world/far.webp",
+  mid: "art/runner/world/mid.webp",
+  trail: "art/runner/world/trail.webp",
+  stars: "art/runner/world/stars.webp",
+  moon: "art/runner/world/moon.webp",
+  ballA: "art/runner/world/ball-a.webp",
+  ballB: "art/runner/world/ball-b.webp",
+  ballC: "art/runner/world/ball-c.webp",
+  ballLight: "art/runner/world/ball-light.webp",
+  ballPlow: "art/runner/world/ball-plow.webp",
   flake: "art/runner/flake.webp",
   flakeGold: "art/runner/flake-gold.webp",
 } as const;
+const BALLS = ["ballA", "ballB", "ballC"] as const;
+/** The owl's flap (art-src/world/build.py): the origin is the middle of its head and chest. */
+const OWL = { key: "owlFly", path: "art/runner/world/owl-flap.webp", w: 557, h: 480, frames: 8, ticks: 3, originX: 0.4838, originY: 0.6163, bodyFrac: 0.3806 };
+const CLOUDS = { key: "clouds", path: "art/runner/world/clouds.webp", w: 300, h: 110 };
+/** x (share of the width), y (share of the height), size, drift speed. */
+const CLOUD_SPOTS = [
+  [0.08, 0.2, 0.9, 1],
+  [0.36, 0.1, 0.62, 0.7],
+  [0.62, 0.25, 1.1, 1.2],
+  [0.88, 0.13, 0.75, 0.85],
+] as const;
+/** Painted height (px of the 720 px original) of the mountain cut-outs, and how much each scrolls. */
+const RANGES = [
+  { base: "far", h: 470, lift: 0.1, scroll: 0.08 },
+  { base: "mid", h: 520, lift: -0.03, scroll: 0.22 },
+] as const;
+type RangeBase = (typeof RANGES)[number]["base"];
+/** Snow thrown up, footprints and ball shards get a blue edge, or white on white would vanish. */
+const SNOW_EDGE = 0x8fb4dd;
+const MAX_PRINTS = 28;
+const PRINT_TICKS = 260;
+
+/** A dent in the snow, fixed to the trail. */
+interface Print {
+  x: number;
+  y: number;
+  w: number;
+  born: number;
+}
 
 interface Puff {
   /** World x of the puff, so it slides away with the snow. */
@@ -93,17 +128,26 @@ export interface RunSceneHost {
 
 export class RunScene extends Phaser.Scene {
   private host: RunSceneHost | null = null;
-  private far: Phaser.GameObjects.TileSprite | null = null;
-  private mid: Phaser.GameObjects.TileSprite | null = null;
+  /** Two of each sky layer: the phase on screen, and the one fading in over it. */
+  private skies: Phaser.GameObjects.Image[] = [];
+  private ranges: { base: RangeBase; scroll: number; tileW: number; layers: Phaser.GameObjects.Image[][] }[] = [];
+  private stars: Phaser.GameObjects.Image | null = null;
+  private moon: Phaser.GameObjects.Image | null = null;
+  private clouds: Phaser.GameObjects.Image[] = [];
+  private prints: Phaser.GameObjects.Graphics | null = null;
+  private printList: Print[] = [];
   private trail: Phaser.GameObjects.TileSprite | null = null;
   private slope: Phaser.GameObjects.Container | null = null;
   private world: Phaser.GameObjects.Container | null = null;
   private lofi: Phaser.GameObjects.Image | null = null;
+  /** Lids drawn over Lofi's eyes for a random blink (rig frames only). */
+  private lids: Phaser.GameObjects.Image | null = null;
+  /** Atlas frame on screen, for the lids (-1 when the painted poses are used). */
+  private animIndex = -1;
   private shadow: Phaser.GameObjects.Graphics | null = null;
   private puffs: Phaser.GameObjects.Graphics | null = null;
   private snow: Phaser.GameObjects.Graphics | null = null;
-  /** Time-of-day wash over the sky and mountains, and a lighter one over the trail and Lofi. */
-  private skyTint: Phaser.GameObjects.Rectangle | null = null;
+  /** Light time-of-day wash over the trail and Lofi. */
   private frontTint: Phaser.GameObjects.Rectangle | null = null;
   private reduceMotion = false;
   private lastShakeTick = -1;
@@ -125,6 +169,8 @@ export class RunScene extends Phaser.Scene {
   private ground: Phaser.GameObjects.Graphics | null = null;
   private ballPool: Phaser.GameObjects.Image[] = [];
   private owlPool: Phaser.GameObjects.Image[] = [];
+  private lightPool: Phaser.GameObjects.Image[] = [];
+  private plowPool: Phaser.GameObjects.Image[] = [];
   private flakePool: Phaser.GameObjects.Image[] = [];
   private ballsUsed = 0;
   private owlsUsed = 0;
@@ -142,6 +188,10 @@ export class RunScene extends Phaser.Scene {
   private lofiBaseH = 0;
   private takeoffTick = -100;
   private landTick = -100;
+  /** Visual-only duck timing: when the knuckle-run began and ended. */
+  private duckTick = -100;
+  private unduckTick = -100;
+  private wasDucking = false;
   private wasAlive = true;
   private puffList: Puff[] = [];
   private lastStepFrame = -1;
@@ -149,16 +199,30 @@ export class RunScene extends Phaser.Scene {
   private lastX = 0;
   private speed = 12;
   /** Walk-cycle phases kept between frames (Lofi and the ghost), and the x they were last moved at. */
-  private phase = 0;
+  private stride: Stride = newStride();
   private phaseX = 0;
-  private ghostPhase = 0;
+  private strideTick = 0;
+  private ghostStride: Stride = newStride();
   private ghostPhaseX = 0;
+  /** Lofi's fall speed on the last airborne tick, and the weight (0..1) of the landing it made. */
+  private fallSpeed = 0;
+  private landWeight = 0;
+  /** Camera springs in px: height followed on jumps, and Lofi's place across the screen. */
+  private readonly camY = new Spring(11);
+  private readonly camX = new Spring(3.2);
+  private lastPaintMs = 0;
+  /** How far the crash has got: 0 none, 1 thrown, 2 hit the snow, 3 came down again. */
+  private crashStep = 0;
+  /** x of the obstacle that ended the run, or -1. */
+  private hitX = -1;
   private hitAtMs = 0;
   /** Blender atlas loaded; otherwise the painted poses are shown (fallback). */
   private useRig = false;
   /** The atlas group on screen and the sim tick it started, so air poses play through in order. */
   private animGroup: AnimGroup | null = null;
   private animGroupTick = 0;
+  /** The app may ask for a picture before the art has loaded; nothing is laid out until it has. */
+  private ready = false;
 
   constructor() {
     super("run");
@@ -170,9 +234,19 @@ export class RunScene extends Phaser.Scene {
     LOFI_ANIM.sheets.forEach((s) =>
       this.load.spritesheet(s.key, s.path, { frameWidth: LOFI_ANIM.frameW, frameHeight: LOFI_ANIM.frameH }),
     );
+    this.load.image(LOFI_LIDS.key, LOFI_LIDS.path);
+    PHASES.forEach((p) => this.load.image(`sky-${p.name}`, `art/runner/world/sky-${p.name}.webp`));
+    this.load.spritesheet(OWL.key, OWL.path, { frameWidth: OWL.w, frameHeight: OWL.h });
+    this.load.spritesheet(CLOUDS.key, CLOUDS.path, { frameWidth: CLOUDS.w, frameHeight: CLOUDS.h });
   }
 
   create() {
+    this.ready = true;
+    // Phaser recycles canvases, including the screen of a destroyed game (React
+    // mounts twice in development). That one is opaque, so any art drawn on it
+    // would get a black background: drop the leftovers instead.
+    const pool = (Phaser.Display.Canvas.CanvasPool as unknown as { pool: { parent: unknown }[] }).pool;
+    for (let i = pool.length - 1; i >= 0; i -= 1) if (!pool[i]!.parent) pool.splice(i, 1);
     this.cameras.main.setBackgroundColor(SKY);
     // Rigged frames need every atlas; if one failed to load, the painted poses are used instead.
     this.useRig = LOFI_ANIM.sheets.every((s) => this.textures.exists(s.key) && this.textures.get(s.key).frameTotal > s.count);
@@ -231,6 +305,7 @@ export class RunScene extends Phaser.Scene {
   }
 
   private layout = () => {
+    if (!this.ready) return;
     this.W = Math.max(2, this.scale.width);
     this.H = Math.max(2, this.scale.height);
     this.cameras.main.setSize(this.W, this.H);
@@ -243,19 +318,17 @@ export class RunScene extends Phaser.Scene {
     // The world zoom feeds scaleU, so obstacles and hitboxes scale with Lofi.
     this.lofiDisplayH = this.unit * 0.34 * pv.worldZoom;
     this.scaleU = worldScale(this.lofiDisplayH, SIM_LOFI_H);
-    this.far?.destroy();
-    this.mid?.destroy();
-    this.skyTint?.destroy();
+    for (const o of [...this.skies, ...this.clouds, ...this.ranges.flatMap((g) => g.layers.flat())]) o.destroy();
+    this.stars?.destroy();
+    this.moon?.destroy();
     this.frontTint?.destroy();
-    this.skyTint = null;
     this.frontTint = null;
     this.slope?.destroy(true);
     this.snow?.destroy();
-    this.far = null;
-    this.mid = null;
     this.trail = null;
     this.world = null;
     this.lofi = null;
+    this.lids = null;
     this.shadow = null;
     this.puffs = null;
     this.snow = null;
@@ -263,23 +336,37 @@ export class RunScene extends Phaser.Scene {
     this.ground = null;
     this.ballPool = [];
     this.owlPool = [];
+    this.lightPool = [];
+    this.plowPool = [];
     this.flakePool = [];
     this.ghostImg = null;
     this.ghostTag?.destroy();
     this.ghostTag = null;
 
-    this.far = this.add.tileSprite(this.W / 2, this.H / 2, this.W + 160, this.H + 160, "far");
-    const farImg = this.textures.get("far").getSourceImage() as HTMLImageElement;
-    this.far.setTileScale((this.H + 160) / farImg.height);
-
-    // Mid art is a mirror-wrapped tile so the left/right edges meet. Origin at
-    // the bottom, slightly past the screen edge, so mountain bases reach the snow.
-    this.mid = this.add.tileSprite(this.W / 2, this.H + 40, this.W + 200, this.H + 80, "mid");
-    this.mid.setOrigin(0.5, 1);
-    const midImg = this.textures.get("mid").getSourceImage() as HTMLImageElement;
-    this.mid.setTileScale((this.H + 80) / midImg.height);
-
-    this.skyTint = this.add.rectangle(this.W / 2, this.H / 2, this.W, this.H, 0xffffff, 0);
+    this.skies = [0, 1].map(() => this.add.image(this.W / 2, this.H / 2, "sky-day").setDisplaySize(this.W + 4, this.H + 4));
+    this.stars = this.add.image(this.W / 2, 0, "stars").setOrigin(0.5, 0);
+    this.stars.setDisplaySize(Math.max(this.W, this.H * 1.2), this.H * 0.62);
+    const moonSize = this.unit * 0.42;
+    this.moon = this.add.image(this.W * 0.72, this.H * 0.24, "moon").setDisplaySize(moonSize, moonSize);
+    this.clouds = CLOUD_SPOTS.map((spot, i) => {
+      const w = this.unit * 0.42 * spot[2];
+      return this.add.image(0, this.H * spot[1], CLOUDS.key, i % 3).setDisplaySize(w, (w * CLOUDS.h) / CLOUDS.w);
+    });
+    // Mirror-wrapped cut-outs, so the left and right edges meet. They sit at the
+    // bottom, a little past the screen edge, so the feet reach the snow.
+    // Copies laid side by side, so a change of phase only swaps an image (a TileSprite repaints its whole canvas as it scrolls).
+    this.ranges = RANGES.map((g) => {
+      const key = this.rangeTexture(g.base, "day");
+      const scale = (this.H + 80) / 720;
+      const src = this.textures.get(key).getSourceImage() as HTMLCanvasElement;
+      const tileW = Math.round(src.width * scale);
+      const copies = Math.ceil(this.W / tileW) + 1;
+      const y = this.H + 40 - g.lift * this.H;
+      const layers = [0, 1].map(() =>
+        Array.from({ length: copies }, () => this.add.image(0, y, key).setOrigin(0, 1).setDisplaySize(tileW + 1, g.h * scale)),
+      );
+      return { base: g.base, scroll: g.scroll, tileW, layers };
+    });
 
     this.slope = this.add.container(this.lofiLeft, this.trailY);
     this.slope.setAngle(SLOPE_DEG);
@@ -299,6 +386,7 @@ export class RunScene extends Phaser.Scene {
     this.trail.setOrigin(0.5, 0);
     this.trail.setTileScale(trailScale);
 
+    this.prints = this.add.graphics();
     this.shadow = this.add.graphics();
     this.puffs = this.add.graphics();
     this.world = this.add.container(0, 0);
@@ -314,7 +402,10 @@ export class RunScene extends Phaser.Scene {
     this.lofi = this.add.image(0, this.groundY + POSE_FOOT_SINK, "pIdle");
     this.lofi.setOrigin(0.5, 1);
     this.sizeLofi("pIdle");
-    this.slope.add([this.trail, this.shadow, this.puffs, this.world, this.ghostImg, this.lofi]);
+    this.lids = this.add.image(0, 0, this.textures.exists(LOFI_LIDS.key) ? LOFI_LIDS.key : "pIdle");
+    this.lids.setOrigin(LOFI_LIDS.originX, LOFI_LIDS.originY);
+    this.lids.setVisible(false);
+    this.slope.add([this.trail, this.prints, this.shadow, this.puffs, this.world, this.ghostImg, this.lofi, this.lids]);
 
     this.ghostTag = this.add.text(0, 0, this.ghostLabel, {
       fontFamily: "Nunito, sans-serif",
@@ -329,6 +420,88 @@ export class RunScene extends Phaser.Scene {
     this.frontTint = this.add.rectangle(this.W / 2, this.H / 2, this.W, this.H, 0xffffff, 0);
     this.snow = this.add.graphics();
   };
+
+  /**
+   * A mountain range in the light of one time of day: the cut-out multiplied
+   * by the phase's light, with its haze rising from the foot. Made once when
+   * first needed and dropped when the phase is over (the canvas renderer has
+   * no tint, and a colour wash would cover the sky and stars too).
+   */
+  private rangeTexture(base: RangeBase, name: PhaseName): string {
+    const key = `${base}-${name}`;
+    if (this.textures.exists(key)) return key;
+    const src = this.textures.get(base).getSourceImage() as HTMLImageElement;
+    const tex = this.textures.createCanvas(key, src.width, src.height);
+    if (!tex) return base;
+    const phase = PHASES.find((p) => p.name === name)!;
+    const ctx = tex.getContext();
+    ctx.drawImage(src, 0, 0);
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = phase.light;
+    ctx.fillRect(0, 0, src.width, src.height);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(src, 0, 0);
+    ctx.globalCompositeOperation = "source-atop";
+    const haze = ctx.createLinearGradient(0, 0, 0, src.height);
+    haze.addColorStop(base === "far" ? 0 : 0.25, `${phase.haze}00`);
+    haze.addColorStop(1, phase.haze);
+    ctx.globalAlpha = phase.hazeAlpha * (base === "far" ? 1 : 0.7);
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, src.width, src.height);
+    tex.refresh();
+    return key;
+  }
+
+  /** Sky, stars, clouds and mountains for this distance, each at its own scroll speed. */
+  private paintSky(worldX: number) {
+    const m = worldX / 100;
+    const sky = atmosphereAt(m);
+    const names = [sky.from, sky.to] as const;
+    const fades = [1, sky.blend] as const;
+    this.skies.forEach((img, i) => {
+      img.setVisible(fades[i]! > 0);
+      if (img.texture.key !== `sky-${names[i]}`) img.setTexture(`sky-${names[i]}`).setDisplaySize(this.W + 4, this.H + 4);
+      img.setAlpha(fades[i]!);
+    });
+    const night = phaseShare(sky, "night");
+    this.stars?.setVisible(night > 0).setAlpha(night);
+    this.moon?.setVisible(night > 0).setAlpha(night);
+    // The moon crosses slowly over the whole night.
+    if (this.moon && night > 0) this.moon.x = this.W * (0.8 - 0.25 * ((m % PHASE_M) / PHASE_M));
+    const cloud = 0.95 - 0.7 * night - 0.35 * phaseShare(sky, "blizzard");
+    const drift = this.reduceMotion ? 0 : this.time.now * 0.004;
+    this.clouds.forEach((img, i) => {
+      const [x, , size, speed] = CLOUD_SPOTS[i]!;
+      const span = this.W + this.unit * 0.6;
+      const at = x * span - (worldX * this.scaleU * 0.03 + drift) * speed * size;
+      img.x = (((at % span) + span) % span) - this.unit * 0.3;
+      img.setAlpha(cloud);
+    });
+    // Paint the next phase's mountains well before they fade in, a range at a time.
+    const left = PHASE_M - BLEND_M - (m % PHASE_M);
+    if (left < 60) this.rangeTexture("far", sky.to);
+    if (left < 40) this.rangeTexture("mid", sky.to);
+    for (const g of this.ranges) {
+      const offset = (((worldX * g.scroll) % g.tileW) + g.tileW) % g.tileW;
+      g.layers.forEach((copies, i) => {
+        const key = fades[i]! > 0 ? this.rangeTexture(g.base, names[i]!) : null;
+        copies.forEach((img, n) => {
+          const x = n * g.tileW - offset;
+          img.setVisible(key !== null && x < this.W);
+          if (!key) return;
+          if (img.texture.key !== key) img.setTexture(key);
+          img.setAlpha(fades[i]!);
+          img.x = x;
+        });
+      });
+      for (const p of PHASES) {
+        const key = `${g.base}-${p.name}`;
+        const used = names.includes(p.name) || g.layers.some((copies) => copies.some((img) => img.texture.key === key));
+        if (!used && this.textures.exists(key)) this.textures.remove(key);
+      }
+    }
+    this.frontTint?.setFillStyle(sky.color, sky.alpha * FRONT_TINT);
+  }
 
   private firstOpaqueRow(img: HTMLImageElement): number {
     const w = img.width;
@@ -374,9 +547,37 @@ export class RunScene extends Phaser.Scene {
   private applySquash(tick: number, on: boolean) {
     if (!this.lofi || this.lofiBaseH <= 0) return;
     const { sx, sy } = on && !this.reduceMotion
-      ? squashStretch(tick - this.takeoffTick, tick - this.landTick)
+      ? squashStretch(tick - this.takeoffTick, tick - this.landTick, this.landWeight)
       : { sx: 1, sy: 1 };
     this.lofi.setDisplaySize(this.lofiBaseW * sx, this.lofiBaseH * sy);
+  }
+
+  /**
+   * The random blink: lids on the current atlas frame's eyes, following the
+   * head through the sprite's origin, size and angle. Visual only.
+   */
+  private placeLids(alive: boolean) {
+    const lids = this.lids;
+    const lofi = this.lofi;
+    if (!lids || !lofi) return;
+    const head = this.animIndex >= 0 ? LOFI_HEAD[this.animIndex] : undefined;
+    if (!head || !alive || !head[5] || this.reduceMotion || !this.textures.exists(LOFI_LIDS.key) || !blinkAt(this.time.now)) {
+      lids.setVisible(false);
+      return;
+    }
+    const [hx, hy, ang, hsx, hsy] = head;
+    const kx = lofi.displayWidth / LOFI_ANIM.frameW;
+    const ky = lofi.displayHeight / LOFI_ANIM.frameH;
+    const dx = (hx - lofi.originX * LOFI_ANIM.frameW) * kx;
+    const dy = (LOFI_ANIM.frameH - hy - lofi.originY * LOFI_ANIM.frameH) * ky;
+    const c = Math.cos(lofi.rotation);
+    const s = Math.sin(lofi.rotation);
+    lids.setPosition(lofi.x + dx * c - dy * s, lofi.y + dx * s + dy * c);
+    // Rig angles are CCW with y up; Phaser's are clockwise with y down.
+    lids.setRotation(lofi.rotation - (ang * Math.PI) / 180);
+    lids.setDisplaySize(LOFI_LIDS.w * kx * hsx, LOFI_LIDS.h * ky * hsy);
+    lids.setVisible(true);
+    if (import.meta.env.DEV) (window as unknown as { __lofiBlink?: number }).__lofiBlink = this.time.now;
   }
 
   /** Sprite-only pose offsets: walking bob and lean. Hitboxes stay in the sim. */
@@ -389,15 +590,15 @@ export class RunScene extends Phaser.Scene {
     const hitSpin = key === "pHit" && !this.reduceMotion ? Math.min(16, Math.max(0, this.time.now - this.hitAtMs) / 14) : 0;
     if (this.useRig) {
       // Rig frames carry their own lean, hip bob and sway with the soles on the
-      // slope line, so the sprite only takes the hit kick.
-      this.lofi.setAngle(-hitSpin);
+      // slope line, and the crash tumble is drawn too.
+      this.lofi.setAngle(0);
       return;
     }
     this.lofi.setAngle(POSE_TILT + sway - hitSpin);
     this.lofi.y += bob;
   }
 
-  private showLofi(key: string, ticksSinceTakeoff = 999, ticksSinceLand = 999, phase = 0, tick = 0) {
+  private showLofi(key: string, phase: number, tick: number, extra: Partial<AnimInput> = {}) {
     if (!this.lofi) return;
     if (this.useRig) {
       const group = poseGroup(key as PoseKey);
@@ -409,13 +610,14 @@ export class RunScene extends Phaser.Scene {
         ticksInGroup: tick - this.animGroupTick,
         key: key as PoseKey,
         walkPhase: phase,
-        ticksSinceTakeoff,
-        ticksSinceLand,
-        nowMs: this.time.now,
+        ticksSinceTakeoff: 999,
+        ticksSinceLand: 999,
         msSinceHit: this.time.now - this.hitAtMs,
         reduceMotion: this.reduceMotion,
+        ...extra,
       });
       const ref = atlasRef(a.group, a.frame);
+      this.animIndex = atlasFrame(a.group, a.frame);
       const sized = isAnimKey(this.lofi.texture.key);
       if (this.lofi.texture.key !== ref.key) this.lofi.setTexture(ref.key, ref.frame);
       else this.lofi.setFrame(ref.frame, false, false);
@@ -424,6 +626,7 @@ export class RunScene extends Phaser.Scene {
       if (import.meta.env.DEV) (window as unknown as { __lofiAnim?: string }).__lofiAnim = `${a.group}:${a.frame}`;
       return;
     }
+    this.animIndex = -1;
     if (this.lofi.texture.key !== key) {
       this.lofi.setTexture(key);
       this.sizeLofi(key);
@@ -509,26 +712,27 @@ export class RunScene extends Phaser.Scene {
       walkPhase: phase,
       reduceMotion: false,
     });
-    this.showLofi(key, 999, 999, phase);
+    this.showLofi(key, phase, Math.floor(t));
     this.lofi.setDisplaySize(this.lofiBaseW, this.lofiBaseH);
     const y = footY(this.groundY, 0, this.scaleU, POSE_FOOT_SINK);
     this.lofi.setPosition(0, y);
     this.applyPoseMotion(key, phase);
-    if (this.slope) this.slope.y = this.trailY;
+    if (this.slope) this.slope.setPosition(this.lofiLeft, this.trailY);
     this.scroll(x);
     this.beginWorld();
     if (this.ghostImg) this.ghostImg.setVisible(false);
     this.ghostTag?.setVisible(false);
-    const dummy: Params = { lofiW: 120, owlW: 90, flakeSize: 40 } as Params;
+    const dummy: Params = { flakeSize: 40 } as Params;
     // Keep the preview props in the open sky, clear of the score and the leaderboard button.
     this.drawSnowball(this.sx(x + 360, x), 80 * this.scaleU, x, 80, 0);
-    this.drawOwl(this.sx(x + 560, x), -this.scaleU * 240, t, 120, 80);
+    this.drawOwl(this.sx(x + 560, x), -this.scaleU * 240, t, 110 * this.scaleU);
     this.drawSnowball(this.sx(x + 700, x), 110 * this.scaleU, x, 110, 70);
     this.drawFlake({ x: x + 460, y: 280, golden: false }, x, dummy);
     this.endWorld();
     this.drawShadow(0, 0);
     this.footOffset = 0;
     this.stepPuffs(x, key, phase, Math.floor(t));
+    this.drawPrints(x, Math.floor(t));
     this.drawPuffs(x, Math.floor(t));
     this.drawSnow(t);
   }
@@ -550,23 +754,40 @@ export class RunScene extends Phaser.Scene {
       this.puffList = [];
       this.takeoffTick = -100;
       this.landTick = -100;
+      this.duckTick = -100;
+      this.unduckTick = -100;
+      this.wasDucking = false;
       this.wasAirborne = false;
       this.wasAlive = true;
-      this.phase = 0;
+      this.stride = newStride();
       this.phaseX = viewX;
-      this.ghostPhase = 0;
+      this.strideTick = 0;
+      this.ghostStride = newStride();
       this.ghostPhaseX = 0;
+      this.fallSpeed = 0;
+      this.landWeight = 0;
+      this.crashStep = 0;
+      this.hitX = -1;
+      this.printList = [];
+      this.camX.reset();
+      this.camY.reset();
     }
-    if (snap.tick > this.lastTick && this.lastTick >= 0) {
-      const v = (snap.x - this.lastX) / (snap.tick - this.lastTick);
-      if (v > 0 && v < 200) this.speed += (v - this.speed) * 0.2;
-    }
+    this.speed = speedAt(snap.x, p);
     this.lastTick = snap.tick;
-    this.lastX = snap.x;
+    this.lastX = viewX;
+    const now = this.time.now;
+    const dtMs = Math.max(0, Math.min(100, now - this.lastPaintMs));
+    this.lastPaintMs = now;
+    if (snap.airborne && !st.rising) this.fallSpeed = st.vmag;
     const landed = this.wasAirborne && !snap.airborne && snap.alive;
     if (landed) {
       this.landTick = snap.tick;
-      this.burst(snap.x, snap.tick, 7, 1.4);
+      this.landWeight = landingWeight(this.fallSpeed);
+      this.fallSpeed = 0;
+      this.dent(snap.x + p.lofiW / 2, 9, 70 + 70 * this.landWeight, snap.tick);
+      this.burst(snap.x, snap.tick, 4 + Math.round(9 * this.landWeight), 1 + 0.9 * this.landWeight);
+      // The camera drops with him and comes back up.
+      if (!this.reduceMotion) this.camY.kick(-this.unit * (0.1 + 0.42 * this.landWeight));
     }
     if (!this.wasAirborne && snap.airborne) {
       this.takeoffTick = snap.tick;
@@ -574,7 +795,8 @@ export class RunScene extends Phaser.Scene {
     }
     this.wasAirborne = snap.airborne;
     if (this.wasAlive && !snap.alive) {
-      this.hitAtMs = this.time.now;
+      this.hitAtMs = now;
+      this.hitX = run.sim.course.entry(st.entry).obstacle.x;
       if (!this.reduceMotion) {
         this.cameras.main.shake(180, 0.008);
         this.cameras.main.flash(110, 255, 236, 236);
@@ -584,22 +806,74 @@ export class RunScene extends Phaser.Scene {
       this.burst(snap.x, snap.tick, 6, 1.2);
     }
     this.wasAlive = snap.alive;
+    if (snap.ducking && !this.wasDucking) this.duckTick = snap.tick;
+    else if (!snap.ducking && this.wasDucking) this.unduckTick = snap.tick;
+    this.wasDucking = snap.ducking;
 
-    this.phase = advanceWalkPhase(this.phase, viewX - this.phaseX, this.speed);
-    this.phaseX = viewX;
-    const phase = this.phase;
-    const key = this.poseFor(st, p, phase, snap.tick - this.takeoffTick, snap.tick - this.landTick);
-    this.showLofi(key, snap.tick - this.takeoffTick, snap.tick - this.landTick, phase, snap.tick);
+    const hard = this.landWeight >= HARD_LANDING;
+    const landing = landingTicks(hard, this.speed);
+    const sinceLand = snap.tick - this.landTick;
+    if (snap.tick !== this.strideTick || viewX !== this.phaseX) {
+      this.stride = stepStride(this.stride, {
+        dx: viewX - this.phaseX,
+        speed: this.speed,
+        tick: snap.tick,
+        airborne: snap.airborne,
+        ducking: snap.ducking,
+        // The landing, the drop into the knuckle-run and the push back up are
+        // drawn to meet the first frame of the stride, so it waits there.
+        hold:
+          this.useRig &&
+          !snap.airborne &&
+          (snap.ducking
+            ? snap.tick - this.duckTick < DUCK_IN_TICKS
+            : snap.tick - this.unduckTick < DUCK_OUT_TICKS || (sinceLand >= 0 && sinceLand < landing.recover)),
+      });
+      this.phaseX = viewX;
+      this.strideTick = snap.tick;
+    }
+    const phase = this.stride.phase;
+    const key = this.poseFor(st, p, phase, snap.tick - this.takeoffTick, sinceLand, landing);
+    this.showLofi(key, phase, snap.tick, {
+      ticksSinceTakeoff: snap.tick - this.takeoffTick,
+      ticksSinceLand: sinceLand,
+      ticksSinceDuck: snap.tick - this.duckTick,
+      ticksSinceUnduck: snap.tick - this.unduckTick,
+      vy: st.rising ? st.vmag : -st.vmag,
+      gait: this.stride.gait,
+      starting: this.stride.starting,
+      cheering: this.stride.cheering,
+      hardLanding: hard,
+      landTicks: landing.land,
+      recoverTicks: landing.recover,
+    });
     // Dev-only: lets headless captures confirm which pose is on screen.
-    if (import.meta.env.DEV) (window as unknown as { __lofiPose?: string }).__lofiPose = key;
+    if (import.meta.env.DEV) Object.assign(window, { __lofiPose: key, __lofiCheer: (t: number) => this.cheer(t) });
     this.applySquash(snap.tick, snap.alive && !snap.ducking);
-    const feet = footY(this.groundY, viewY, this.scaleU, POSE_FOOT_SINK);
-    const localX = (p.lofiW / 2) * this.scaleU;
+    // After a hit the sim is over: he is thrown back down the slope and slides to rest.
+    const crashMs = snap.alive || this.reduceMotion ? -1 : now - this.hitAtMs;
+    const crash = crashAt(crashMs);
+    const drop = crashMs < 0 ? 1 : 1 - Math.min(1, Math.max(0, crashMs - CRASH.hold) / CRASH.air) ** 2;
+    const feet = footY(this.groundY, viewY * drop + crash.up * 110, this.scaleU, POSE_FOOT_SINK);
+    const standX = (p.lofiW / 2) * this.scaleU;
+    // A narrow phone screen gets a shorter throw, so he stays on it.
+    const localX = standX - crash.back * Math.min(210 * this.scaleU, this.W * 0.24);
+    // Effects keep their own clock, so snow still falls after the last tick.
+    const fxTick = snap.tick + (crashMs > 0 ? crashMs / (1000 / 60) : 0);
+    this.crashSnow(crashMs, snap.x + (localX - standX) / this.scaleU, fxTick);
     this.lofi.setPosition(localX, feet);
     this.applyPoseMotion(key, phase);
+    this.placeLids(snap.alive);
     if (this.slope) {
       const headY = headScreenY(this.lofiLeft, this.trailY, localX, feet, this.lofiDisplayH * this.spriteBoost, SLOPE_DEG);
-      this.slope.y = this.trailY + keepHeadClear(headY, hudHeadroom(this.W, this.H));
+      const clear = keepHeadClear(headY, hudHeadroom(this.W, this.H));
+      const still = this.reduceMotion;
+      const rise = this.camY.step(still ? 0 : viewY * this.scaleU * CAMERA_FOLLOW, dtMs);
+      // He drops back as he speeds up (more trail ahead); a crash pans to keep him in view.
+      const crashRoom = Math.max(0, this.W * 0.42 - this.lofiLeft);
+      const across = still ? 0 : crashMs >= 0 ? crashRoom : -this.W * LOOK_AHEAD * speedShare(this.speed);
+      this.slope.x = this.lofiLeft + this.camX.step(across, crashMs >= 0 ? dtMs * 4 : dtMs);
+      this.slope.y = this.trailY + Math.max(clear, rise);
     }
     this.scroll(viewX);
     this.beginWorld();
@@ -611,17 +885,37 @@ export class RunScene extends Phaser.Scene {
       const ox = this.sx(entry.obstacle.x, camX);
       if (ox > this.W + 420) break;
       if (ox > -420) {
-        this.drawEntry(entry, camX, p, snap.tick);
+        this.drawEntry(entry, camX, p, fxTick);
         drawn += 1;
       }
     }
     if (run.sim.state.flake) this.drawFlake(run.sim.state.flake, camX, p);
     this.endWorld();
-    this.drawGhost(ghost, camX, p);
-    this.drawShadow((p.lofiW / 2) * this.scaleU, snap.airborne ? viewY : 0);
+    this.drawGhost(ghost, camX, p, snap.tick);
+    this.drawShadow(localX, viewY * drop + crash.up * 110);
     if (snap.alive && !snap.airborne && !snap.ducking) this.stepPuffs(snap.x, key, phase, snap.tick);
-    this.drawPuffs(camX, snap.tick);
-    this.drawSnow(snap.tick);
+    this.drawPrints(camX, snap.tick);
+    this.drawPuffs(camX, fxTick);
+    this.drawSnow(fxTick, snap.alive ? speedShare(this.speed) : 0);
+  }
+
+  /** Snow thrown up when he leaves the ground, hits it, and comes down from the bounce. */
+  private crashSnow(ms: number, worldX: number, tick: number) {
+    const at = [CRASH.hold, CRASH.hold + CRASH.air, CRASH.hold + CRASH.air + CRASH.bounce];
+    if (this.crashStep >= at.length || ms < at[this.crashStep]!) return;
+    this.crashStep += 1;
+    this.burst(worldX, tick, this.crashStep === 2 ? 12 : 6, this.crashStep === 2 ? 1.9 : 1.2);
+    if (this.crashStep === 2) this.camY.kick(-this.unit * 0.35);
+  }
+
+  /** How long the crash plays before the run-over card, in ms. */
+  crashMs(): number {
+    return this.reduceMotion ? 0 : CRASH_MS;
+  }
+
+  /** Lofi throws a fist up on his next stride. Dropped if he is busy jumping or ducking. */
+  cheer(tick: number) {
+    if (!this.reduceMotion) this.stride = { ...this.stride, cheerAsked: tick };
   }
 
   /** Visual reactions to run events. Sound and HUD pops are handled in React. */
@@ -635,6 +929,7 @@ export class RunScene extends Phaser.Scene {
         this.burst(worldX, tick, 3 + Math.min(4, e.combo), 1 + 0.15 * e.combo, 0xfff3b0);
       } else if (e.type === "flake" && e.golden) {
         this.burst(worldX, tick, 10, 1.6, GOLD);
+        this.cheer(tick);
         if (!this.reduceMotion) this.cameras.main.flash(140, 255, 236, 170);
       } else if (e.type === "flake") {
         this.burst(worldX, tick, 4, 0.9, 0xe8f6ff);
@@ -652,7 +947,7 @@ export class RunScene extends Phaser.Scene {
   }
 
   /** The pose key for a sim state, shared by Lofi and the ghost. */
-  private poseFor(s: PracticeRun["sim"]["state"], p: Params, phase: number, ticksSinceTakeoff: number, ticksSinceLand: number) {
+  private poseFor(s: PracticeRun["sim"]["state"], p: Params, phase: number, ticksSinceTakeoff: number, ticksSinceLand: number, landing = landingTicks(false, 0)) {
     return selectPose({
       alive: s.alive,
       ducking: s.ducking,
@@ -664,12 +959,14 @@ export class RunScene extends Phaser.Scene {
       ticksSinceTakeoff,
       ticksSinceLand,
       ticksSinceStart: s.tick,
+      landTicks: landing.land,
+      recoverTicks: landing.recover,
       walkPhase: phase,
       reduceMotion: this.reduceMotion,
     });
   }
 
-  private drawGhost(ghost: GhostRunner | null, camX: number, p: Params) {
+  private drawGhost(ghost: GhostRunner | null, camX: number, p: Params, tick: number) {
     const img = this.ghostImg;
     const tag = this.ghostTag;
     if (!img || !tag) return;
@@ -685,9 +982,18 @@ export class RunScene extends Phaser.Scene {
       tag.setVisible(false);
       return;
     }
-    this.ghostPhase = advanceWalkPhase(this.ghostPhase, gs.x - this.ghostPhaseX, this.speed);
-    this.ghostPhaseX = gs.x;
-    const phase = this.ghostPhase;
+    if (gs.x !== this.ghostPhaseX) {
+      this.ghostStride = stepStride(this.ghostStride, {
+        dx: gs.x - this.ghostPhaseX,
+        speed: this.speed,
+        tick,
+        airborne: gs.airborne,
+        ducking: gs.ducking,
+        hold: false,
+      });
+      this.ghostPhaseX = gs.x;
+    }
+    const phase = this.ghostStride.phase;
     const key = this.poseFor(gs, p, phase, 999, 999);
     if (this.useRig) {
       const anim = selectAnim({
@@ -696,7 +1002,9 @@ export class RunScene extends Phaser.Scene {
         walkPhase: phase,
         ticksSinceTakeoff: 999,
         ticksSinceLand: 999,
-        nowMs: this.time.now,
+        vy: gs.rising ? gs.vmag : -gs.vmag,
+        gait: this.ghostStride.gait,
+        starting: this.ghostStride.starting,
         msSinceHit: 999_999,
         reduceMotion: this.reduceMotion,
       });
@@ -737,6 +1045,9 @@ export class RunScene extends Phaser.Scene {
   /** Hide the pooled objects this frame did not use. */
   private endWorld() {
     for (let i = this.ballsUsed; i < this.ballPool.length; i += 1) this.ballPool[i]!.setVisible(false);
+    for (const pool of [this.lightPool, this.plowPool]) {
+      for (let i = this.ballsUsed; i < pool.length; i += 1) pool[i]!.setVisible(false);
+    }
     for (let i = this.owlsUsed; i < this.owlPool.length; i += 1) this.owlPool[i]!.setVisible(false);
     for (let i = this.flakesUsed; i < this.flakePool.length; i += 1) this.flakePool[i]!.setVisible(false);
   }
@@ -755,18 +1066,7 @@ export class RunScene extends Phaser.Scene {
   }
 
   private scroll(worldX: number) {
-    if (this.far) {
-      this.far.tilePositionX = worldX * 0.08;
-      // No vertical drift: it wrapped the tile and cut the mountains into bands at altitude.
-      this.far.tilePositionY = 0;
-    }
-    if (this.mid) {
-      this.mid.tilePositionX = worldX * 0.22;
-      this.mid.tilePositionY = 0;
-    }
-    const sky = atmosphereAt(worldX / 100);
-    this.skyTint?.setFillStyle(sky.color, sky.alpha);
-    this.frontTint?.setFillStyle(sky.color, sky.alpha * FRONT_TINT);
+    this.paintSky(worldX);
     // 1:1 with obstacle motion so Lofi does not slide over the snow.
     if (this.trail) this.trail.tilePositionX = worldX * this.scaleU;
   }
@@ -787,7 +1087,34 @@ export class RunScene extends Phaser.Scene {
     const frame = Math.floor(phase);
     if (frame === this.lastStepFrame) return;
     this.lastStepFrame = frame;
-    if (frame === 0 || frame === 4) this.burst(worldX, tick, 2, 0.6);
+    if (frame !== 0 && frame !== 4) return;
+    this.burst(worldX, tick, 2, 0.6 + 0.5 * speedShare(this.speed));
+    // The near foot (frame 0) prints a little lower on the snow than the far one.
+    this.dent(worldX + this.footOffset + 62, frame === 0 ? 11 : 6, 46, tick);
+  }
+
+  private dent(x: number, y: number, w: number, tick: number) {
+    this.printList.push({ x, y, w, born: tick });
+    if (this.printList.length > MAX_PRINTS) this.printList.shift();
+  }
+
+  /** Footprints and landing dents, fixed to the snow and slowly filling in. */
+  private drawPrints(camX: number, tick: number) {
+    const g = this.prints;
+    if (!g) return;
+    g.clear();
+    const u = this.scaleU;
+    this.printList = this.printList.filter((f) => tick >= f.born && tick - f.born < PRINT_TICKS);
+    for (const f of this.printList) {
+      const x = this.sx(f.x, camX);
+      if (x < -this.W) continue;
+      const k = 1 - (tick - f.born) / PRINT_TICKS;
+      const y = this.groundY + f.y * u + 4;
+      g.fillStyle(SNOW_EDGE, 0.75 * k);
+      g.fillEllipse(x, y, f.w * u, 11 * u);
+      g.fillStyle(0xffffff, 0.9 * k);
+      g.fillEllipse(x + 2 * u, y + 3.4 * u, f.w * u * 0.9, 6 * u);
+    }
   }
 
   private burst(worldX: number, tick: number, n: number, power: number, color = 0xffffff) {
@@ -799,10 +1126,10 @@ export class RunScene extends Phaser.Scene {
       this.puffList.push({
         x: worldX + this.footOffset + (k - 8) * 2,
         born: tick,
-        life: 14 + (k % 6),
+        life: 18 + (k % 8),
         size: (2.2 + (k % 4) * 0.8) * power,
-        dx: ((k % 9) - 4) * 0.35 * power,
-        dy: (0.9 + (k % 5) * 0.25) * power,
+        dx: ((k % 9) - 4.6) * 0.42 * power,
+        dy: (1.1 + (k % 5) * 0.32) * power,
         color,
       });
     }
@@ -814,31 +1141,56 @@ export class RunScene extends Phaser.Scene {
     this.puffs.clear();
     if (this.reduceMotion) return;
     const scale = Math.max(0.6, this.lofiDisplayH / 240);
-    const footX = 0;
     this.puffList = this.puffList.filter((f) => tick - f.born < f.life && tick >= f.born);
     for (const f of this.puffList) {
       const age = tick - f.born;
       const k = age / f.life;
-      const x = this.sx(f.x, camX) + footX + f.dx * age * scale;
-      const y = this.groundY - (f.dy * age - 0.06 * age * age) * scale - 2;
-      this.puffs.fillStyle(f.color, 0.85 * (1 - k));
-      this.puffs.fillCircle(x, Math.min(this.groundY, y), f.size * scale * (0.7 + k * 0.8));
+      const arc = snowArc(age, f.dx, f.dy);
+      const x = this.sx(f.x, camX) + arc.x * scale;
+      const y = this.groundY - arc.y * scale - 2;
+      const size = f.size * scale * (0.8 + k * 0.9);
+      const cy = Math.min(this.groundY + 4, y);
+      this.puffs.fillStyle(f.color === 0xffffff ? SNOW_EDGE : f.color, 0.6 * (1 - k));
+      this.puffs.fillCircle(x, cy, size + 1.3);
+      this.puffs.fillStyle(f.color, 0.95 * (1 - k * k));
+      this.puffs.fillCircle(x, cy, size);
     }
   }
 
-  /** Light falling snow, drifting downhill with a gentle sway. Capped for phones. */
-  private drawSnow(t: number) {
+  /** Falling snow, drifting downhill with a gentle sway and streaking back at speed (rush 0..1). */
+  private drawSnow(t: number, rush = 0) {
     if (!this.snow) return;
     this.snow.clear();
-    const dots = this.W < 600 ? 26 : 50;
     const motion = this.reduceMotion ? 0 : 1;
+    // A blizzard brings more snow, driven flat across the screen.
+    const storm = phaseShare(atmosphereAt(this.lastX / 100), "blizzard");
+    const dots = Math.round((this.W < 600 ? 26 : 50) * (1 + 0.8 * storm));
+    rush = Math.max(rush, 0.9 * storm);
+    // A few big soft flakes close to the camera, passing faster than the trail.
+    this.snow.fillStyle(0xffffff, 0.34);
+    for (let i = 0; i < (this.W < 600 ? 3 : 6) * motion; i += 1) {
+      const span = this.W * 1.3;
+      const run = i * 251 - (t * 2.4 + this.lastX * this.scaleU * 1.25) * (1 + (i % 3) * 0.14);
+      const x = (((run % span) + span) % span) - this.W * 0.15;
+      const y = ((i * 173 + t * 1.6) % (this.H + 60)) - 30;
+      this.snow.fillEllipse(x, y, (9 + (i % 3) * 4) * (1 + 1.2 * rush), 9 + (i % 3) * 3);
+    }
     for (let i = 0; i < dots; i += 1) {
       const fall = 0.9 + (i % 4) * 0.35;
       const sway = Math.sin(t * 0.03 + i * 1.7) * 10 * motion;
-      const x = ((i * 97 - t * 0.9 * motion * fall + 100000) % (this.W + 40)) - 20 + sway;
+      const back = (t * 0.9 * fall + this.lastX * this.scaleU * 0.3) * motion;
+      const x = ((((i * 97 - back) % (this.W + 40)) + this.W + 40) % (this.W + 40)) - 20 + sway;
       const ySnow = ((i * 53 + t * fall * motion) % (this.H + 40)) - 20;
-      this.snow.fillStyle(0xffffff, i % 3 === 0 ? 0.95 : 0.7);
-      this.snow.fillCircle(x, ySnow, i % 5 === 0 ? 3 : i % 2 === 0 ? 2 : 1.5);
+      const size = i % 5 === 0 ? 3 : i % 2 === 0 ? 2 : 1.5;
+      const alpha = i % 3 === 0 ? 0.95 : 0.7;
+      const streak = rush * motion * (6 + size * 5);
+      if (streak > 3) {
+        this.snow.lineStyle(size * 1.3, 0xffffff, alpha * 0.8);
+        this.snow.lineBetween(x, ySnow, x + streak, ySnow - streak * 0.55);
+      } else {
+        this.snow.fillStyle(0xffffff, alpha);
+        this.snow.fillCircle(x, ySnow, size);
+      }
     }
   }
 
@@ -851,54 +1203,93 @@ export class RunScene extends Phaser.Scene {
     if (!this.world) return;
     const x = this.sx(o.x + o.w / 2, camX);
     if (x < -420 || x > this.W + 420) return;
+    // Milliseconds since Lofi ran into this one, or -1.
+    const hitMs = this.hitX === o.x && !this.reduceMotion ? this.time.now - this.hitAtMs - CRASH.hold : -1;
     if (o.kind === KIND.SPIKES || o.kind === KIND.BOULDER || o.kind === KIND.CREVASSE) {
       // 1:1 with the sim hitbox: the ball is as wide as its box, resting on the snow.
       const sizeUnits = Math.max(o.w, o.yTop);
-      this.drawSnowball(x, sizeUnits * this.scaleU, camX, sizeUnits, o.x);
+      if (hitMs > 0) this.drawBrokenBall(x, sizeUnits * this.scaleU, hitMs);
+      else this.drawSnowball(x, sizeUnits * this.scaleU, camX, sizeUnits, o.x);
       return;
     }
-    // Owls sit in their sim box. A little padding keeps the wings readable
-    // without turning the picture into a much bigger collision.
-    const top = this.groundY - o.yTop * this.scaleU;
-    const bottom = this.groundY - o.yBottom * this.scaleU;
-    const cy = (top + bottom) / 2;
-    this.drawOwl(x, cy, tick, o.w * this.scaleU * 1.2, Math.max(24, (o.yTop - o.yBottom) * this.scaleU * 1.15));
+    // The head and chest fill the sim box; the wings reach past it, so a
+    // brush with a feather never ends a run. After a hit it flaps off, up and away.
+    const flee = hitMs > 0 ? hitMs / 1000 : 0;
+    const cy = this.groundY - ((o.yTop + o.yBottom) / 2) * this.scaleU - flee * (120 + 260 * flee) * this.scaleU;
+    this.drawOwl(x + flee * 130 * this.scaleU, cy, tick * (1 + Math.min(1, flee * 3)) + (o.x % 24), (o.yTop - o.yBottom) * 0.92 * this.scaleU);
   }
 
   private drawSnowball(cx: number, diameter: number, distance: number, sizeUnits: number, seed: number) {
-    if (!this.world || !this.textures.exists("snowball")) return;
+    const gfx = this.ground;
+    if (!this.world || !gfx) return;
     const s = Math.max(8, diameter);
     // Origin at the contact point: the lowest point of the ball is on the snow line.
     const contactY = this.groundY + BALL_SINK;
     const cy = snowballCenterY(this.groundY, s, BALL_SINK);
-    const gfx = this.ground;
-    if (!gfx) return;
     // Shadow sits on the snow, nudged downslope (left, away from the light).
-    gfx.fillStyle(0x1a3a5c, 0.3);
-    gfx.fillEllipse(cx - s * 0.1, contactY + 1, s * 0.85, Math.max(8, s * 0.16));
-    // Short snow trail behind the ball (upslope, to the right).
-    gfx.fillStyle(0xffffff, 0.75);
-    for (let i = 0; i < 4; i += 1) {
-      gfx.fillCircle(cx + s * 0.42 + i * 9, contactY - 3 - (i % 2) * 4, Math.max(1.5, 3.2 - i * 0.4));
+    gfx.fillStyle(0x1a3a5c, 0.26);
+    gfx.fillEllipse(cx - s * 0.12, contactY + 1, s * 0.95, Math.max(8, s * 0.17));
+    // The groove it has pressed into the snow behind it (upslope, to the right).
+    for (let i = 0; i < 5; i += 1) {
+      gfx.fillStyle(SNOW_EDGE, 0.34 - i * 0.06);
+      gfx.fillEllipse(cx + s * (0.55 + i * 0.34), contactY + 1, s * 0.42, Math.max(3, s * 0.075));
     }
-    const img = this.pooled(this.ballPool, this.ballsUsed++, "snowball");
-    img.setPosition(cx, cy);
-    img.setOrigin(0.5, 0.5);
-    img.setDisplaySize(s, s);
-    // Rolling without slipping: angular speed = ground speed / radius.
+    const n = this.ballsUsed++;
+    const look = BALLS[Math.abs(Math.floor(seed / 7)) % BALLS.length]!;
+    const img = this.pooled(this.ballPool, n, look);
+    img.setPosition(cx, cy).setDisplaySize(s, s);
+    // Rolling without slipping: angular speed = ground speed / radius. The light stays put.
     img.setAngle(this.reduceMotion ? 0 : rollDegrees(distance, sizeUnits / 2) + (seed % 360));
+    this.pooled(this.lightPool, n, "ballLight").setPosition(cx, cy).setDisplaySize(s, s).setAngle(-SLOPE_DEG);
+    const jolt = this.reduceMotion ? 0 : Math.sin(distance / 21 + seed) * 0.03;
+    this.pooled(this.plowPool, n, "ballPlow")
+      .setOrigin(0.5, 1)
+      .setPosition(cx - s * 0.36, contactY + s * 0.05)
+      .setDisplaySize(s * 0.78, s * (0.25 + jolt));
   }
 
-  private drawOwl(cx: number, cy: number, t: number, width: number, height: number) {
+  /** The ball Lofi ran into, burst into chunks that fly, drop and settle in the snow. */
+  private drawBrokenBall(cx: number, s: number, ms: number) {
+    const gfx = this.ground;
+    if (!gfx) return;
+    const age = ms / (1000 / 60);
+    const floor = this.groundY + BALL_SINK - 2;
+    gfx.fillStyle(0x1a3a5c, 0.16);
+    gfx.fillEllipse(cx + s * 0.1, floor + 2, s * 1.3, s * 0.14);
+    for (const c of ballChunks(s)) {
+      const top = floor - s / 2 + c.y;
+      const rest = floor - c.r * 0.45;
+      // A chunk stops where it lands.
+      const t = Math.min(age, c.landsAt);
+      const arc = snowArc(t, c.vx, c.vy);
+      const x = cx + c.x + arc.x;
+      const y = Math.min(rest, top - arc.y);
+      const turn = c.turn + t * c.spin;
+      const lump = (r: number, dx: number, dy: number) =>
+        c.shape.map((k, i) => {
+          const a = turn + (i / c.shape.length) * Math.PI * 2;
+          return { x: x + dx + Math.cos(a) * r * k, y: y + dy + Math.sin(a) * r * k };
+        });
+      gfx.fillStyle(0x0d2142, 1);
+      gfx.fillPoints(lump(c.r + Math.max(1.2, s * 0.02), 0, 0), true);
+      gfx.fillStyle(0xb9d2ee, 1);
+      gfx.fillPoints(lump(c.r, 0, 0), true);
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillPoints(lump(c.r * 0.72, c.r * 0.16, -c.r * 0.18), true);
+    }
+  }
+
+  /** An owl whose head and chest are `bodyH` tall, centred on (cx, cy). */
+  private drawOwl(cx: number, cy: number, t: number, bodyH: number) {
     if (!this.world) return;
-    const frames = ["owl", "owlFlap", "owlFlapUp"] as const;
-    const frame = this.reduceMotion ? 0 : Math.floor(t / 5) % frames.length;
-    let key: string = frames[frame] ?? "owl";
-    if (!this.textures.exists(key)) key = "owl";
-    const img = this.pooled(this.owlPool, this.owlsUsed++, key);
-    img.setPosition(cx, cy);
-    img.setOrigin(0.5, 0.5);
-    img.setDisplaySize(Math.max(24, width), Math.max(24, height));
+    const frame = this.reduceMotion ? 0 : Math.floor(Math.max(0, t) / OWL.ticks) % OWL.frames;
+    const img = this.pooled(this.owlPool, this.owlsUsed++, OWL.key);
+    img.setFrame(frame, false, false);
+    img.setOrigin(OWL.originX, OWL.originY);
+    const h = Math.max(24, bodyH) / OWL.bodyFrac;
+    img.setPosition(cx, cy).setDisplaySize((h * OWL.w) / OWL.h, h);
+    // Level out most of the slope's tilt: it glides down the hill, nose a little low.
+    img.setAngle(-SLOPE_DEG * 0.6);
   }
 
   private drawFlake(f: Flake, camX: number, p: Params) {

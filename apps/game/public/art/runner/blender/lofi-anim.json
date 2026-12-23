@@ -3,8 +3,10 @@
  "frameH": 320,
  "originX": 0.4231,
  "originY": 0.9812,
- "charHFrac": 0.6017,
- "strideFrac": 0.9294,
+ "charHFrac": 0.5936,
+ "strideFrac": 0.942,
+ "runStrideFrac": 1.4289,
+ "duckFrac": 0.537,
  "cols": 4,
  "sheets": [
   {
@@ -13,7 +15,7 @@
    "count": 24,
    "w": 1664,
    "h": 1920,
-   "kb": 234
+   "kb": 240
   },
   {
    "file": "lofi-anim-b.webp",
@@ -21,15 +23,39 @@
    "count": 24,
    "w": 1664,
    "h": 1920,
-   "kb": 261
+   "kb": 239
   },
   {
    "file": "lofi-anim-c.webp",
    "first": 48,
+   "count": 24,
+   "w": 1664,
+   "h": 1920,
+   "kb": 265
+  },
+  {
+   "file": "lofi-anim-d.webp",
+   "first": 72,
+   "count": 24,
+   "w": 1664,
+   "h": 1920,
+   "kb": 217
+  },
+  {
+   "file": "lofi-anim-e.webp",
+   "first": 96,
+   "count": 24,
+   "w": 1664,
+   "h": 1920,
+   "kb": 232
+  },
+  {
+   "file": "lofi-anim-f.webp",
+   "first": 120,
    "count": 23,
    "w": 1664,
    "h": 1920,
-   "kb": 221
+   "kb": 229
   }
  ],
  "groups": {
@@ -38,54 +64,74 @@
    "count": 24,
    "loop": true
   },
-  "jump_crouch": {
+  "run": {
    "start": 24,
+   "count": 24,
+   "loop": true
+  },
+  "jump_crouch": {
+   "start": 48,
    "count": 3,
    "loop": false
   },
   "jump_pushoff": {
-   "start": 27,
+   "start": 51,
    "count": 3,
    "loop": false
   },
-  "jump_rise": {
-   "start": 30,
-   "count": 6,
-   "loop": true
-  },
-  "jump_apex": {
-   "start": 36,
-   "count": 4,
-   "loop": true
+  "jump_air": {
+   "start": 54,
+   "count": 14,
+   "loop": false
   },
   "jump_apex_high": {
-   "start": 40,
+   "start": 68,
    "count": 4,
    "loop": false
   },
-  "jump_fall": {
-   "start": 44,
-   "count": 4,
-   "loop": true
-  },
   "jump_land": {
-   "start": 48,
+   "start": 72,
    "count": 4,
+   "loop": false
+  },
+  "jump_land_hard": {
+   "start": 76,
+   "count": 6,
    "loop": false
   },
   "jump_recover": {
-   "start": 52,
+   "start": 82,
    "count": 5,
    "loop": false
   },
+  "duck_in": {
+   "start": 87,
+   "count": 4,
+   "loop": false
+  },
   "duck": {
-   "start": 57,
-   "count": 6,
+   "start": 91,
+   "count": 12,
    "loop": true
   },
+  "duck_out": {
+   "start": 103,
+   "count": 4,
+   "loop": false
+  },
   "hit": {
-   "start": 63,
-   "count": 8,
+   "start": 107,
+   "count": 15,
+   "loop": false
+  },
+  "start": {
+   "start": 122,
+   "count": 9,
+   "loop": false
+  },
+  "cheer": {
+   "start": 131,
+   "count": 12,
    "loop": false
   }
  }

@@ -33,7 +33,7 @@ function land(s: State): void {
 /**
  * One fixed tick (1/60 s). Order: start a jump, move, apply gravity, then
  * collisions and points. Holding jump lowers gravity for up to `holdMax`
- * rising ticks; holding duck in the air is a fast fall.
+ * rising ticks; falling uses `gravityFall`, and holding duck in the air is a fast fall.
  */
 export function step(s: State, course: CourseSource, p: Params): void {
   if (!s.alive) return;
@@ -53,7 +53,7 @@ export function step(s: State, course: CourseSource, p: Params): void {
     else s.y -= s.vmag;
   }
   if (s.airborne) {
-    let g = p.gravity;
+    let g = s.rising ? p.gravity : p.gravityFall;
     if (s.duckHeld) g = p.gravityFast;
     else if (s.rising && s.jumpHeld && s.holdTicks < p.holdMax) {
       g = p.gravityHold;

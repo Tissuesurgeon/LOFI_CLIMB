@@ -18,6 +18,7 @@ export const PARAM_KEYS = [
   "gravityHold",
   "holdMax",
   "gravityFast",
+  "gravityFall",
   "minJumpGapTicks",
   "gapTicks",
   "startX",
@@ -70,8 +71,9 @@ export type Params = Readonly<Record<ParamKey, number>>;
 
 /**
  * Design values, tuned in playtests. Lofi starts at a jog (9 units per tick,
- * 5.4 m/s) and gains 1 unit per tick every 20 m up to 22. A tap peaks near
- * 210 units and a full hold near 360. Practice and ranked runs both play this
+ * 5.4 m/s) and gains 1 unit per tick every 20 m up to 22. A tap peaks at
+ * 256 units and a full hold at 406. Lofi falls faster (`gravityFall`) than he
+ * rises, so a jump has weight. Practice and ranked runs both play this
  * table (plus the week's modifier), and the Move verifier replays it.
  * Spikes are drawn as small snowballs and boulders as big ones. Crevasses
  * stay in the table for the verifier but are switched off (weight 0).
@@ -85,11 +87,12 @@ export const DEFAULT_PARAMS: Params = Object.freeze({
   v0: 9,
   vMax: 22,
   speedStep: 2000,
-  jumpV: 28,
+  jumpV: 31,
   gravity: 2,
   gravityHold: 1,
-  holdMax: 14,
+  holdMax: 12,
   gravityFast: 8,
+  gravityFall: 3,
   minJumpGapTicks: 3,
   gapTicks: 72,
   startX: 1600,
@@ -153,8 +156,8 @@ export const MODIFIERS: readonly Modifier[] = Object.freeze([
     name: "Owl Migration",
     overrides: { weightOwlLow: 2, weightOwlMid: 5, weightOwlHigh: 3, owlFromM: 60, owlHighFromM: 150 },
   },
-  // Every jump floats: lower gravity, so holding adds nothing; a smaller kick keeps the peak near a full hold.
-  { id: 2, key: "lowGravity", name: "Low Gravity", overrides: { jumpV: 24, gravity: 1, gravityHold: 1, gravityFast: 4 } },
+  // Every jump floats: lower gravity both ways, so holding adds nothing; a smaller kick keeps the peak near a full hold.
+  { id: 2, key: "lowGravity", name: "Low Gravity", overrides: { jumpV: 24, gravity: 1, gravityHold: 1, gravityFast: 4, gravityFall: 2 } },
   { id: 3, key: "snowballs", name: "Snowball Week", overrides: { weightSpikes: 3, weightBoulder: 6, boulderFromM: 40 } },
   { id: 4, key: "speed", name: "Speed Week", overrides: { v0: 13, vMax: 26 } },
   { id: 5, key: "night", name: "Night Shift", overrides: { nearMissMax: 16 } },

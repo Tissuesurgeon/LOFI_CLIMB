@@ -6,6 +6,7 @@ import {
   calendarWeek,
   formatAltitude,
   formatPoints,
+  formatScore,
   liveRank,
   parseRuns,
   practiceParams,
@@ -60,7 +61,7 @@ describe("practice", () => {
     const tap = jumpArc({ ...DEFAULT_PARAMS, holdMax: 0 });
     const hold = jumpArc(DEFAULT_PARAMS);
     expect(Math.max(...hold)).toBeGreaterThan(Math.max(...tap));
-    expect(Math.max(...hold)).toBe(357);
+    expect(Math.max(...hold)).toBe(406);
   });
 
   it("formats altitude in metres without leading zeros", () => {
@@ -179,8 +180,8 @@ describe("input queue", () => {
     const runs = rememberRun([], { points: 120, week: 70, name: "Night Shift" });
     const again = rememberRun(runs, { points: 80, week: 70, name: "Night Shift" });
     expect(weekBoard(again, 70)).toEqual([
-      { name: "Night Shift", points: 120, you: true },
-      { name: "Night Shift", points: 80 },
+      { place: 1, name: "Night Shift", points: 120, kind: "practice" },
+      { place: 2, name: "Night Shift", points: 80, kind: "practice" },
     ]);
     expect(weekBoard(again, 71)).toEqual([]);
     expect(liveRank(again, 70, 80)).toBe(2);
@@ -191,6 +192,36 @@ describe("input queue", () => {
       { points: 80, week: 70, name: "Night Shift" },
     ]);
     expect(seedStoredRuns(0, null, 70)).toEqual([]);
+  });
+
+  it("loads runs saved with and without the newer details", () => {
+    const old = { points: 90, week: 70, name: "Daily #3" };
+    const full = { points: 120, week: 70, name: "Night Shift", distanceM: 40, kind: "practice", at: 1000 };
+    const runs = parseRuns(JSON.stringify([old, full, { ...full, distanceM: "far", kind: "x", at: -1 }]));
+    expect(runs).toEqual([old, full, { points: 120, week: 70, name: "Night Shift" }]);
+    expect(weekBoard(runs, 70).at(-1)).toEqual({ place: 3, name: "Daily #3", points: 90, kind: "daily" });
+  });
+
+  it("marks the run that just finished, not the top one", () => {
+    const runs = [500, 300, 100].map((points, i) => ({ points, week: 70, name: "Night Shift", at: i + 1 }));
+    expect(weekBoard(runs, 70, 2).map((row) => Boolean(row.latest))).toEqual([false, true, false]);
+    expect(weekBoard(runs, 70).some((row) => row.latest)).toBe(false);
+  });
+
+  it("keeps the best ten runs of each of the last four weeks", () => {
+    let runs: ReturnType<typeof parseRuns> = [];
+    for (let week = 70; week < 75; week += 1) {
+      // earlier weeks score far higher
+      for (let i = 0; i < 12; i += 1) runs = rememberRun(runs, { points: (80 - week) * 1000 + i, week, name: "Night Shift" });
+    }
+    expect(runs).toHaveLength(40);
+    expect(weekBoard(runs, 70)).toEqual([]);
+    expect(weekBoard(runs, 74)).toHaveLength(10);
+    expect(weekBoard(runs, 74)[0]!.points).toBe(6011);
+  });
+
+  it("writes scores without leading zeros", () => {
+    expect([0, 85, 4820, 1234567].map(formatScore)).toEqual(["0", "85", "4,820", "1,234,567"]);
   });
 
   it("forgets a buffered jump after the buffer window", () => {

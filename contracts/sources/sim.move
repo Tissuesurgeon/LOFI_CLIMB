@@ -32,7 +32,7 @@ const JUMP_UP: u64 = 1;
 const DUCK_DOWN: u64 = 2;
 
 // BEGIN GENERATED PARAMS: written by scripts/params-to-move.ts from packages/sim/src/params.ts. Do not edit by hand.
-const PARAM_COUNT: u64 = 57;
+const PARAM_COUNT: u64 = 58;
 
 /// The sim parameter table: every key of `PARAM_KEYS`, in that order, across three groups.
 public struct Params has copy, drop, store {
@@ -54,6 +54,7 @@ public struct ParamsPhys has copy, drop, store {
     gravity_hold: u64,
     hold_max: u64,
     gravity_fast: u64,
+    gravity_fall: u64,
     min_jump_gap_ticks: u64,
     gap_ticks: u64,
     start_x: u64,
@@ -123,79 +124,80 @@ public(package) fun params_from_vector(v: &vector<u64>): Params {
             gravity_hold: v[9],
             hold_max: v[10],
             gravity_fast: v[11],
-            min_jump_gap_ticks: v[12],
-            gap_ticks: v[13],
-            start_x: v[14],
-            margin_ticks: v[15],
+            gravity_fall: v[12],
+            min_jump_gap_ticks: v[13],
+            gap_ticks: v[14],
+            start_x: v[15],
+            margin_ticks: v[16],
         },
         course: ParamsCourse {
-            spike_h_min: v[16],
-            spike_h_max: v[17],
-            spike_w_min: v[18],
-            spike_w_max: v[19],
-            boulder_s_min: v[20],
-            boulder_s_max: v[21],
-            boulder_step: v[22],
-            boulder_from_m: v[23],
-            owl_w: v[24],
-            owl_low_bottom: v[25],
-            owl_low_top: v[26],
-            owl_mid_bottom: v[27],
-            owl_mid_top: v[28],
-            owl_high_bottom: v[29],
-            owl_high_top: v[30],
-            owl_from_m: v[31],
-            owl_high_from_m: v[32],
-            crevasse_w_min: v[33],
-            crevasse_w_max: v[34],
-            crevasse_from_m: v[35],
-            weight_spikes: v[36],
-            weight_boulder: v[37],
-            weight_owl_low: v[38],
-            weight_owl_mid: v[39],
-            weight_owl_high: v[40],
-            weight_crevasse: v[41],
-            flake_chance_pct: v[42],
-            flake_y_min: v[43],
-            flake_y_max: v[44],
-            flake_size: v[45],
-            golden_one_in: v[46],
+            spike_h_min: v[17],
+            spike_h_max: v[18],
+            spike_w_min: v[19],
+            spike_w_max: v[20],
+            boulder_s_min: v[21],
+            boulder_s_max: v[22],
+            boulder_step: v[23],
+            boulder_from_m: v[24],
+            owl_w: v[25],
+            owl_low_bottom: v[26],
+            owl_low_top: v[27],
+            owl_mid_bottom: v[28],
+            owl_mid_top: v[29],
+            owl_high_bottom: v[30],
+            owl_high_top: v[31],
+            owl_from_m: v[32],
+            owl_high_from_m: v[33],
+            crevasse_w_min: v[34],
+            crevasse_w_max: v[35],
+            crevasse_from_m: v[36],
+            weight_spikes: v[37],
+            weight_boulder: v[38],
+            weight_owl_low: v[39],
+            weight_owl_mid: v[40],
+            weight_owl_high: v[41],
+            weight_crevasse: v[42],
+            flake_chance_pct: v[43],
+            flake_y_min: v[44],
+            flake_y_max: v[45],
+            flake_size: v[46],
+            golden_one_in: v[47],
         },
         score: ParamsScore {
-            points_spikes: v[47],
-            points_boulder: v[48],
-            points_owl: v[49],
-            points_crevasse: v[50],
-            points_near_miss: v[51],
-            combo_max: v[52],
-            points_flake: v[53],
-            points_golden: v[54],
-            near_miss_max: v[55],
-            max_ticks: v[56],
+            points_spikes: v[48],
+            points_boulder: v[49],
+            points_owl: v[50],
+            points_crevasse: v[51],
+            points_near_miss: v[52],
+            combo_max: v[53],
+            points_flake: v[54],
+            points_golden: v[55],
+            near_miss_max: v[56],
+            max_ticks: v[57],
         },
     }
 }
 
 public(package) fun default_params(): vector<u64> {
     vector[
-        100, 120, 320, 180, 9, 22, 2000, 28, 2, 1,
-        14, 8, 3, 72, 1600, 5, 80, 80, 80, 80,
-        100, 145, 15, 100, 90, 40, 180, 200, 330, 340,
-        470, 140, 280, 80, 80, 100000, 5, 4, 1, 3,
-        2, 0, 50, 60, 260, 40, 25, 10, 20, 15,
-        20, 50, 4, 5, 50, 12, 24000,
+        100, 120, 320, 180, 9, 22, 2000, 31, 2, 1,
+        12, 8, 3, 3, 72, 1600, 5, 80, 80, 80,
+        80, 100, 145, 15, 100, 90, 40, 180, 200, 330,
+        340, 470, 140, 280, 80, 80, 100000, 5, 4, 1,
+        3, 2, 0, 50, 60, 260, 40, 25, 10, 20,
+        15, 20, 50, 4, 5, 50, 12, 24000,
     ]
 }
 
 /// Flattened (param index, value) overrides for each weekly modifier, by id.
 public(package) fun modifier_pairs(): vector<vector<u64>> {
     vector[
-        vector[42, 100, 46, 15], // 0: Blizzard Week
-        vector[31, 60, 32, 150, 38, 2, 39, 5, 40, 3], // 1: Owl Migration
-        vector[7, 24, 8, 1, 9, 1, 11, 4], // 2: Low Gravity
-        vector[23, 40, 36, 3, 37, 6], // 3: Snowball Week
+        vector[43, 100, 47, 15], // 0: Blizzard Week
+        vector[32, 60, 33, 150, 39, 2, 40, 5, 41, 3], // 1: Owl Migration
+        vector[7, 24, 8, 1, 9, 1, 11, 4, 12, 2], // 2: Low Gravity
+        vector[24, 40, 37, 3, 38, 6], // 3: Snowball Week
         vector[4, 13, 5, 26], // 4: Speed Week
-        vector[55, 16], // 5: Night Shift
+        vector[56, 16], // 5: Night Shift
     ]
 }
 
@@ -473,7 +475,7 @@ fun step(s: &mut State, p: &Params) {
         } else s.body.y = s.body.y - s.body.vmag;
     };
     if (s.body.airborne) {
-        let mut g = p.phys.gravity;
+        let mut g = if (s.body.rising) p.phys.gravity else p.phys.gravity_fall;
         if (s.body.duck_held) g = p.phys.gravity_fast
         else if (s.body.rising && s.body.jump_held && s.body.hold_ticks < p.phys.hold_max) {
             g = p.phys.gravity_hold;
@@ -605,7 +607,7 @@ fun jump_arc(p: &Params): vector<u64> {
         else if (vmag >= y) break
         else y = y - vmag;
         arc.push_back(y);
-        let mut g = p.phys.gravity;
+        let mut g = if (rising) p.phys.gravity else p.phys.gravity_fall;
         if (rising && hold < p.phys.hold_max) {
             g = p.phys.gravity_hold;
             hold = hold + 1;
@@ -736,7 +738,8 @@ public(package) fun apply_pairs(base: &vector<u64>, pairs: &vector<u64>): vector
 public(package) fun validate(p: &Params) {
     assert!(p.phys.units_per_m > 0 && p.phys.speed_step > 0 && p.course.golden_one_in > 0, EBadParams);
     assert!(p.phys.v0 > 0 && p.phys.v_max >= p.phys.v0 && p.phys.gap_ticks > 0 && p.score.max_ticks > 0, EBadParams);
-    assert!(p.phys.gravity > 0 && p.phys.gravity_hold > 0 && p.phys.gravity_fast > 0 && p.phys.jump_v > 0, EBadParams);
+    assert!(p.phys.gravity > 0 && p.phys.gravity_hold > 0 && p.phys.gravity_fast > 0, EBadParams);
+    assert!(p.phys.gravity_fall > 0 && p.phys.jump_v > 0, EBadParams);
     assert!(p.course.weight_spikes > 0 && p.course.boulder_step > 0 && p.course.flake_chance_pct <= 100, EBadParams);
     assert!(p.course.spike_h_max >= p.course.spike_h_min && p.course.spike_w_max >= p.course.spike_w_min, EBadParams);
     assert!(p.course.boulder_s_max >= p.course.boulder_s_min && p.course.crevasse_w_max >= p.course.crevasse_w_min, EBadParams);

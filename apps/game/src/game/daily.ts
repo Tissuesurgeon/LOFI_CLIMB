@@ -7,7 +7,8 @@ import { DAY_MS, Rng, weekOf, type RunResult } from "@lofi/sim";
 import { atmosphereAt, PHASE_M, type PhaseName } from "./atmosphere.js";
 import { weekPracticeSeed, type PracticeGhost } from "./practice.js";
 
-export const DAILY_KEY = "lofi-jump.daily";
+/** v2: scores and ghosts from the older jump rules are not comparable. */
+export const DAILY_KEY = "lofi-jump.daily.v2";
 
 /** Daily #1 is Monday 14 December 2026 (UTC). */
 export const DAILY_EPOCH_DAY = Math.floor(Date.UTC(2026, 11, 14) / DAY_MS);

@@ -35,6 +35,7 @@ def args():
     ap.add_argument("--named", default="")
     ap.add_argument("--samples", type=int, default=24)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--part", default="0/1", help="i/n: render every n-th frame from i, to split the work over processes")
     return ap.parse_args(argv)
 
 
@@ -166,6 +167,11 @@ def main():
         jobs.append((os.path.join(a.named, "sit.png"), pose.sit_pose()))
     if a.limit:
         jobs = jobs[: a.limit]
+    part, parts_n = (int(v) for v in a.part.split("/"))
+    jobs = jobs[part::parts_n]
+    if parts_n > 1:
+        sc.render.threads_mode = "FIXED"
+        sc.render.threads = max(1, (os.cpu_count() or 2) // parts_n)
     for path, dl in jobs:
         pose_scene(parts, dl)
         sc.render.filepath = path

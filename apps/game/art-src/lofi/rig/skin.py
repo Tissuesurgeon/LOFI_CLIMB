@@ -78,10 +78,16 @@ def deform(rest, W, bones, scale=(1.0, 1.0)):
     return out
 
 
-def drag(cur, prev, rest, meta, k=0.32):
+DRAG_MAX = 7.0  # frame px
+
+
+def drag(cur, prev, rest, meta, k=0.45):
     """Velocity skinning, simplified: offset each vertex against its motion
     since the last frame, scaled by how far out from the bone axis it lies
     (the fur edge trails, the core does not)."""
     half = max(1.0, meta["skin"]["w0"] / 2 if meta["skin"]["type"] == "limb" else meta["w"] / 2)
     edge = np.clip(np.abs(rest[:, 0]) / half, 0, 1) ** 1.5
-    return cur - k * edge[:, None] * (cur - prev)
+    off = k * edge[:, None] * (cur - prev)
+    # a fast swing (a thrown fist) would tear the fur edge, so the trail is capped
+    size = np.linalg.norm(off, axis=1, keepdims=True)
+    return cur - off * np.minimum(1.0, DRAG_MAX / np.maximum(size, 1e-6))

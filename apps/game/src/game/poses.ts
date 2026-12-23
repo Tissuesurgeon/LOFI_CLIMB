@@ -57,16 +57,27 @@ export const APEX_VMAG = 7;
 export const LAND_TICKS = 5;
 export const RECOVER_TICKS = 11;
 
+/** When the landing squash and the recovery end: longer for a hard landing, shorter at speed. */
+export function landingTicks(hard: boolean, speed: number): { land: number; recover: number } {
+  const quick = speed >= 16;
+  if (hard) return quick ? { land: 6, recover: 10 } : { land: 8, recover: 13 };
+  return quick ? { land: 3, recover: 7 } : { land: LAND_TICKS, recover: RECOVER_TICKS };
+}
+
+export type Gait = "walk" | "run";
+
 /**
  * World units walked per cycle frame (8 per two-step cycle). At the starting
  * speed (9) this is the rig's planted stride (strideFrac in lofi-anim.json:
- * 0.93 of the 303-unit standing height per cycle), so the feet grip the snow.
+ * 0.94 of the 303-unit standing height per cycle), so the feet grip the snow.
  * It grows with speed so the cadence tops out near 3 cycles a second instead
  * of blurring; the feet slip a little at top speed.
  */
-export function walkUnitsPerFrame(speed: number): number {
+export function walkUnitsPerFrame(speed: number, gait: Gait = "walk"): number {
   const v = Math.max(0, speed);
-  return 21.5 + v * 1.5;
+  // The run's planted stride (runStrideFrac) is 54 units a frame, reached near speed 17.
+  if (gait === "run") return 39.6 + v * 0.85;
+  return 22.2 + v * 1.5;
 }
 
 /**
@@ -84,8 +95,8 @@ export function walkPhase(distance: number, speed: number): number {
  * distance with a speed-dependent stride would jump around the cycle every
  * time the speed changes, which scrambles the legs on long runs.
  */
-export function advanceWalkPhase(phase: number, dx: number, speed: number): number {
-  const step = Math.abs(dx) / walkUnitsPerFrame(speed);
+export function advanceWalkPhase(phase: number, dx: number, speed: number, gait: Gait = "walk"): number {
+  const step = Math.abs(dx) / walkUnitsPerFrame(speed, gait);
   // A big jump (new run, teleport) restarts the stride instead of spinning the cycle.
   if (!Number.isFinite(step) || step > WALK_KEYS.length) return 0;
   return (phase + step) % WALK_KEYS.length;
@@ -107,6 +118,9 @@ export interface PoseInput {
   ticksSinceTakeoff: number;
   ticksSinceLand: number;
   ticksSinceStart: number;
+  /** When the landing poses end (landingTicks); the soft walking landing if left out. */
+  landTicks?: number;
+  recoverTicks?: number;
   walkPhase: number;
   reduceMotion: boolean;
 }
@@ -123,8 +137,8 @@ export function selectPose(i: PoseInput): PoseKey {
     return "pJump6";
   }
   if (!i.reduceMotion) {
-    if (i.ticksSinceLand >= 0 && i.ticksSinceLand < LAND_TICKS) return "pJump7";
-    if (i.ticksSinceLand >= 0 && i.ticksSinceLand < RECOVER_TICKS) return "pJump8";
+    if (i.ticksSinceLand >= 0 && i.ticksSinceLand < (i.landTicks ?? LAND_TICKS)) return "pJump7";
+    if (i.ticksSinceLand >= 0 && i.ticksSinceLand < (i.recoverTicks ?? RECOVER_TICKS)) return "pJump8";
     if (i.ticksSinceStart >= 0 && i.ticksSinceStart < START_PULLUP_TICKS) return "pPullup";
     if (i.ticksSinceStart >= 0 && i.ticksSinceStart < START_SCRAMBLE_TICKS) return "pScramble";
   } else {
