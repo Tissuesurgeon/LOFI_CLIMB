@@ -21,7 +21,31 @@ jobs:
       - run: pnpm -r test
       - run: pnpm lint:wording
       - run: pnpm exec playwright test
-      - name: Move tests
+
+  move:
+    runs-on: ubuntu-latest
+    env:
+      # Keep in step with the Sui CLI used to publish. The checksum is the one GitHub lists for the release file.
+      SUI_VERSION: testnet-v1.84.1
+      SUI_SHA256: 35f714a8130f62612bb0ec4d15a5a43cd04015b52c2cc0a37d92e8e7181df06c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: sui
+        with:
+          path: ~/sui-bin
+          key: sui-${{ runner.os }}-${{ env.SUI_SHA256 }}
+      - name: Install the Sui CLI
+        if: steps.sui.outputs.cache-hit != 'true'
         run: |
-          # VERIFY: install the Sui CLI that matches testnet before relying on this step.
-          if command -v sui >/dev/null; then (cd contracts && sui move test); else echo "Sui CLI is not on this runner"; fi
+          file="$RUNNER_TEMP/sui.tgz"
+          curl -fsSL --retry 3 -o "$file" "https://github.com/MystenLabs/sui/releases/download/$SUI_VERSION/sui-$SUI_VERSION-ubuntu-x86_64.tgz"
+          echo "$SUI_SHA256  $file" | sha256sum -c -
+          mkdir -p ~/sui-bin
+          tar -xzf "$file" -C ~/sui-bin --no-anchored sui
+          rm "$file"
+      - run: echo "$HOME/sui-bin" >> "$GITHUB_PATH"
+      - run: sui --version
+      - name: Move tests
+        working-directory: contracts
+        run: sui move test < /dev/null
