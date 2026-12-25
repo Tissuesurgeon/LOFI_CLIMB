@@ -71,9 +71,10 @@ export type ParamKey = (typeof PARAM_KEYS)[number];
 export type Params = Readonly<Record<ParamKey, number>>;
 
 /**
- * Design values, tuned in playtests. Lofi starts at a jog (9 units per tick,
- * 5.4 m/s) and gains 1 unit per tick every 20 m up to 22. A tap peaks at
- * 256 units and a full hold at 406. Lofi falls faster (`gravityFall`) than he
+ * Design values, tuned in playtests. Lofi starts at a run (12 units per tick,
+ * 7.2 m/s) and gains 1 unit per tick every 20 m up to 22. A tap peaks at
+ * 225 units and a full hold at 325, about his own height. Starting slower or
+ * jumping higher makes a jump a hop on the spot that lands on the snowball. Lofi falls faster (`gravityFall`) than he
  * rises, so a jump has weight. Practice and ranked runs both play this
  * table (plus the week's modifier), and the Move verifier replays it.
  * Spikes are drawn as small snowballs and boulders as big ones. Crevasses
@@ -85,13 +86,13 @@ export const DEFAULT_PARAMS: Params = Object.freeze({
   lofiW: 120,
   lofiH: 320,
   lofiDuckH: 180,
-  v0: 9,
+  v0: 12,
   vMax: 22,
   speedStep: 2000,
-  jumpV: 31,
+  jumpV: 29,
   gravity: 2,
   gravityHold: 1,
-  holdMax: 12,
+  holdMax: 8,
   gravityFast: 8,
   gravityFall: 3,
   minJumpGapTicks: 3,
@@ -162,7 +163,7 @@ export const MODIFIERS: readonly Modifier[] = Object.freeze([
   // Every jump floats: lower gravity both ways, so holding adds nothing; a smaller kick keeps the peak near a full hold.
   { id: 2, key: "lowGravity", name: "Low Gravity", overrides: { jumpV: 24, gravity: 1, gravityHold: 1, gravityFast: 4, gravityFall: 2 } },
   { id: 3, key: "snowballs", name: "Snowball Week", overrides: { weightSpikes: 3, weightBoulder: 6, boulderFromM: 40 } },
-  { id: 4, key: "speed", name: "Speed Week", overrides: { v0: 13, vMax: 26 } },
+  { id: 4, key: "speed", name: "Speed Week", overrides: { v0: 15, vMax: 26 } },
   { id: 5, key: "night", name: "Night Shift", overrides: { nearMissMax: 16 } },
 ] satisfies Modifier[]);
 

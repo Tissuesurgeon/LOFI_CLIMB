@@ -84,8 +84,8 @@ describe("jump", () => {
   it("falls faster than it rises in the playable table", () => {
     const tap = play(PLAYABLE, { 0: [JUMP_DOWN, JUMP_UP] }, 80);
     const hold = play(PLAYABLE, { 0: [JUMP_DOWN] }, 80);
-    expect([peak(tap), landedAt(tap)]).toEqual([256, 29]);
-    expect([peak(hold), landedAt(hold)]).toEqual([406, 38]);
+    expect([peak(tap), landedAt(tap)]).toEqual([225, 27]);
+    expect([peak(hold), landedAt(hold)]).toEqual([325, 33]);
     for (const frames of [tap, hold]) {
       const top = frames.findIndex((f) => f.y === peak(frames));
       expect(landedAt(frames) - top).toBeLessThan(top + 1);
@@ -96,6 +96,27 @@ describe("jump", () => {
     // At the starting speed Lofi's box overlaps an 80-wide ball for 200 / 9 ticks.
     const over = play(PLAYABLE, { 0: [JUMP_DOWN, JUMP_UP] }, 80).filter((f) => f.y >= PLAYABLE.spikeHMax).length;
     expect(over * PLAYABLE.v0).toBeGreaterThan(PLAYABLE.spikeWMax + PLAYABLE.lofiW);
+  });
+
+  it("gives a quick press a fair window over the first small snowball", () => {
+    const ball: Entry = { obstacle: { kind: KIND.SPIKES, x: 1_600, w: 80, yBottom: 0, yTop: 80 }, gap: 1_000, flake: null };
+    const course: CourseSource = { entry: (i) => (i === 0 ? ball : FAR) };
+    const window = (hold: number) => {
+      let good = 0;
+      for (let press = 0; press < 200; press += 1) {
+        const s = createState();
+        while (s.alive && (s.entry === 0 || s.airborne)) {
+          if (s.tick === press) applyAction(s, JUMP_DOWN, PLAYABLE);
+          if (s.tick === press + hold) applyAction(s, JUMP_UP, PLAYABLE);
+          step(s, course, PLAYABLE);
+        }
+        if (s.alive) good += 1;
+      }
+      return good;
+    };
+    // A finger is down for about 6 ticks: 0.2 s to get it right. Even the shortest tap gets 0.13 s.
+    expect(window(6)).toBeGreaterThanOrEqual(12);
+    expect(window(0)).toBeGreaterThanOrEqual(8);
   });
 
   it("jumps higher in Low Gravity week", () => {

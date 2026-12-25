@@ -10,7 +10,7 @@ Measured on a local network with Sui CLI 1.84.1 (`sui start`, then `sui client c
 | Golden v019, Owl Migration, 6,081 points | 16,523 | 2,790,000 | 169 |
 | Golden v239, Night Shift, 6,059 points | 16,465 | 2,807,000 | 170 |
 
-Measured again on 24 December 2026 after the golden ice star was added. The older rules cost 170 to 173 units a tick on the same network.
+Measured again on 24 December 2026 after the golden ice star was added. The three runs in the table were recorded before the jump was lowered on 25 December 2026, so the vectors with those numbers are different now. The older rules cost 170 to 173 units a tick on the same network.
 
 A transaction may use at most 5,000,000 computation units. The run cap of 24,000 ticks (6 min 40 s) is about 4.1M units, so `challenge` can always replay a credited run.
 

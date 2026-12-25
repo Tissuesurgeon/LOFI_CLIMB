@@ -184,8 +184,8 @@ public(package) fun params_from_vector(v: &vector<u64>): Params {
 
 public(package) fun default_params(): vector<u64> {
     vector[
-        100, 120, 320, 180, 9, 22, 2000, 31, 2, 1,
-        12, 8, 3, 3, 72, 1600, 5, 80, 80, 80,
+        100, 120, 320, 180, 12, 22, 2000, 29, 2, 1,
+        8, 8, 3, 3, 72, 1600, 5, 80, 80, 80,
         80, 100, 145, 15, 100, 90, 40, 180, 200, 330,
         340, 470, 140, 280, 80, 80, 100000, 5, 4, 1,
         3, 2, 0, 50, 60, 260, 40, 12, 10, 20,
@@ -200,7 +200,7 @@ public(package) fun modifier_pairs(): vector<vector<u64>> {
         vector[32, 60, 33, 150, 39, 2, 40, 5, 41, 3], // 1: Owl Migration
         vector[7, 24, 8, 1, 9, 1, 11, 4, 12, 2], // 2: Low Gravity
         vector[24, 40, 37, 3, 38, 6], // 3: Snowball Week
-        vector[4, 13, 5, 26], // 4: Speed Week
+        vector[4, 15, 5, 26], // 4: Speed Week
         vector[56, 16], // 5: Night Shift
     ]
 }

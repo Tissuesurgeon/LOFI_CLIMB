@@ -39,12 +39,12 @@ describe("practice", () => {
     expect(snap.modifierName.length).toBeGreaterThan(0);
   });
 
-  it("starts at a jog and speeds up with distance", () => {
+  it("starts at a run and speeds up with distance", () => {
     const params = practiceParams(0);
-    expect(params.v0).toBe(9);
-    expect(speedAt(0, params)).toBe(9);
+    expect(params.v0).toBe(12);
+    expect(speedAt(0, params)).toBe(12);
     // 100 m is still climbing; the cap is the far end of a long run.
-    expect(speedAt(100 * params.unitsPerM, params)).toBe(14);
+    expect(speedAt(100 * params.unitsPerM, params)).toBe(17);
     expect(speedAt(260 * params.unitsPerM, params)).toBe(params.vMax);
     const fast = practiceParams(4);
     expect(fast.v0).toBeGreaterThan(params.v0);
@@ -61,7 +61,7 @@ describe("practice", () => {
     const tap = jumpArc({ ...DEFAULT_PARAMS, holdMax: 0 });
     const hold = jumpArc(DEFAULT_PARAMS);
     expect(Math.max(...hold)).toBeGreaterThan(Math.max(...tap));
-    expect(Math.max(...hold)).toBe(406);
+    expect(Math.max(...hold)).toBe(325);
   });
 
   it("formats altitude in metres without leading zeros", () => {

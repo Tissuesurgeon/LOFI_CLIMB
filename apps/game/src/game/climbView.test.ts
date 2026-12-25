@@ -117,7 +117,7 @@ describe("climb view", () => {
       const back = Math.sin((-SLOPE_DEG * Math.PI) / 180) * h;
       return { y, head: head(y) + h * follow, trail: H * 0.72 + h * follow, x: left + localX - back + jumpDrift(h) };
     });
-    return { frames, limit, bodyW: disp * pv.spriteBoost * 0.45, standX: left + localX };
+    return { frames, limit, bodyW: disp * pv.spriteBoost * 0.45, standX: left + localX, peakPx: jumpPeak(p) * scaleU };
   }
 
   it("knows the highest jump", () => {
@@ -133,7 +133,7 @@ describe("climb view", () => {
     [390, 844],
     [360, 780],
   ])("shows the whole arc of a jump at %i x %i", (W, H) => {
-    const { frames, limit, bodyW, standX } = jumpOnScreen(W, H);
+    const { frames, limit, bodyW, standX, peakPx } = jumpOnScreen(W, H);
     for (let i = 1; i < frames.length; i += 1) {
       const a = frames[i - 1]!;
       const b = frames[i]!;
@@ -148,7 +148,8 @@ describe("climb view", () => {
       if (W < H) expect(f.trail).toBeLessThan(H * 0.82);
     }
     const heads = frames.map((f) => f.head);
-    expect(Math.max(...heads) - Math.min(...heads)).toBeGreaterThan(H * 0.12);
+    // At least 40% of the jump is him moving, not the camera.
+    expect(Math.max(...heads) - Math.min(...heads)).toBeGreaterThan(peakPx * 0.4);
   });
 
   it("sizes portrait phones from the width so nothing clips the right edge", () => {
@@ -220,10 +221,10 @@ describe("climb view", () => {
       expect(window).toBeGreaterThanOrEqual(8);
       const tap = jumpArc({ ...p, holdMax: 0 });
       const hold = jumpArc(p);
-      expect(hold.length).toBeGreaterThan(tap.length + 8);
-      expect(Math.max(...hold)).toBeGreaterThan(Math.max(...tap) + 100);
-      // A full hold hangs about two thirds of a second.
-      expect(hold.length).toBeGreaterThanOrEqual(36);
+      expect(hold.length).toBeGreaterThan(tap.length + 5);
+      expect(Math.max(...hold)).toBeGreaterThan(Math.max(...tap) + 90);
+      // A full hold hangs for more than half a second.
+      expect(hold.length).toBeGreaterThanOrEqual(32);
     });
 
     it("keeps the three owl heights fair: duck under mid, walk under high, jump over low", () => {

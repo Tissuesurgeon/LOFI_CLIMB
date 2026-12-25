@@ -49,9 +49,9 @@ export const CAMERA_FOLLOW = 0.16;
 /** Most of the screen width Lofi drops back by at top speed, to show more trail ahead. */
 export const LOOK_AHEAD = 0.05;
 
-/** 0 at a jog, 1 at top speed. */
+/** 0 at the starting speed (12), 1 at top speed (22). */
 export function speedShare(speed: number): number {
-  return clamp01((speed - 9) / 13);
+  return clamp01((speed - 12) / 10);
 }
 
 /**

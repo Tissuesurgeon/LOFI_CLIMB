@@ -30,8 +30,8 @@ export const PRACTICE_BEST_KEY = "lofi-jump.practiceBest.v2";
 export const PRACTICE_GHOST_KEY = "lofi-jump.practiceGhost.v2";
 export const RUNS_KEY = "lofi-jump.practiceRuns.v2";
 
-/** Which run rules a recording was made under. 3 added the golden ice star; older ones replay differently. */
-export const RULES = 3;
+/** Which run rules a recording was made under. 3 added the golden ice star, 4 lowered the jump and raised the starting speed; older ones replay differently. */
+export const RULES = 4;
 
 export interface PracticeGhost {
   seed: string;

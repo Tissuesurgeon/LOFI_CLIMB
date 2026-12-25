@@ -67,8 +67,8 @@ export function landingTicks(hard: boolean, speed: number): { land: number; reco
 export type Gait = "walk" | "run";
 
 /**
- * World units walked per cycle frame (8 per two-step cycle). At the starting
- * speed (9) this is the rig's planted stride (strideFrac in lofi-anim.json:
+ * World units walked per cycle frame (8 per two-step cycle). At a
+ * speed of 9 this is the rig's planted stride (strideFrac in lofi-anim.json:
  * 0.94 of the 303-unit standing height per cycle), so the feet grip the snow.
  * It grows with speed so the cadence tops out near 3 cycles a second instead
  * of blurring; the feet slip a little at top speed.

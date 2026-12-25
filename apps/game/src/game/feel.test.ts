@@ -93,7 +93,7 @@ describe("thrown snow", () => {
     expect(snowArc(4, 0, 2).y).toBeGreaterThan(0);
     expect(snowArc(60, 0, 2).y).toBeLessThan(0);
     expect(snowArc(20, 0, 2).x).toBeLessThan(0);
-    expect(speedShare(9)).toBe(0);
+    expect(speedShare(12)).toBe(0);
     expect(speedShare(22)).toBe(1);
   });
 });

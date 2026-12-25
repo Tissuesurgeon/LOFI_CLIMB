@@ -4,8 +4,8 @@ Every number here lives in one table, [packages/sim/src/params.ts](../packages/s
 
 ## A run
 
-- Lofi runs right at `v = min(9 + floor(x / 2,000), 22)` units per tick: 5.4 m/s at the start, 13.2 m/s from 260 m.
-- **Jump** (Space, tap): a tap peaks at 256 units (2.56 m) and lasts 29 ticks. A full hold peaks at 406 and lasts 38 ticks (0.63 s). Rising gravity is 2, or 1 for up to 12 ticks while jump is held. Falling gravity is 3, so Lofi comes down faster than he goes up.
+- Lofi runs right at `v = min(12 + floor(x / 2,000), 22)` units per tick: 7.2 m/s at the start, 13.2 m/s from 200 m.
+- **Jump** (Space, tap): a tap peaks at 225 units (2.25 m) and lasts 27 ticks. A full hold peaks at 325 and lasts 33 ticks (0.55 s). Rising gravity is 2, or 1 for up to 8 ticks while jump is held. Falling gravity is 3, so Lofi comes down faster than he goes up.
 - **Duck** (Down, swipe down): on the trail Lofi's box shrinks from 320 to 180 units tall. In the air, Down is a fast fall (gravity 8).
 - A jump press less than 3 ticks after the previous accepted press is ignored. A press in the air does not jump: there is no double jump and no buffered jump. (The game client keeps a press made in the last 10 ticks before landing and sends it on the landing tick. The sim, and the input log, only ever see a press on the ground.)
 - Inputs that change nothing (a release of a key that is not held, a second press while held) are ignored the same way in TypeScript and Move.
@@ -55,7 +55,7 @@ The week's seed picks one: `modifier = seed mod 6`.
 | 1 | Owl Migration | owl weights 2 / 5 / 3, owls from 60 m, high owls from 150 m |
 | 2 | Low Gravity | gravity 1 rising and 2 falling, jump speed 24, fast fall 4; every jump peaks at 300 and lasts 41 ticks |
 | 3 | Snowball Week | small snowball weight 3, big 6, big ones from 40 m |
-| 4 | Speed Week | v from 13 up to 26 |
+| 4 | Speed Week | v from 15 up to 26 |
 | 5 | Night Shift | near miss within 16 units |
 
 ## Weekly objectives

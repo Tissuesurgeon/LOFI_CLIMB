@@ -41,14 +41,14 @@ const created: PrizeEvent = {
   checkUntilMs: CHECKED,
 };
 
-/** A golden run: 542 points in 1,911 ticks. */
+/** A golden run: 540 points in 1,641 ticks. */
 const MID = {
   seed: "4354685564936845354",
-  logHex: "840561b00261980361c40361880361d40261a00361bc0261f402618a033bbc0361e40161a00361900361bc0261",
-  points: 542,
-  ticks: 1911,
+  logHex: "e00361980361980261f40161e80261980361b40361a00261fa0133880361d2032f8c0261be022fa40261",
+  points: 540,
+  ticks: 1641,
 };
-const SHORT = { seed: "11400714819323198485", logHex: "", points: 14, ticks: 165 };
+const SHORT = { seed: "11400714819323198485", logHex: "", points: 14, ticks: 124 };
 
 let clock = 0;
 const save = (player: string, claim: typeof MID): PrizeEvent => ({
@@ -114,7 +114,7 @@ describe("reading events", () => {
     await apply(t, ...events);
     expect(await view(t)).toEqual(once);
     expect(once.rows.map((row) => [row.player, row.points, row.verdict])).toEqual([
-      ["0xb", 542, "true"],
+      ["0xb", 540, "true"],
       ["0xa", 14, "true"],
     ]);
     expect((await t.query(api.challenges.get, { id: C, player: "0xa" }))!.mine).toEqual({ triesUsed: 1, barred: false });
@@ -257,7 +257,7 @@ describe("paying", () => {
   it("pays once, only after checking ends", async () => {
     const t = setup();
     await apply(t, created, save("0xa", MID), save("0xb", SHORT));
-    vi.mocked(chain.readRanks).mockResolvedValue([{ player: "0xa", points: 542 }, { player: "0xb", points: 14 }]);
+    vi.mocked(chain.readRanks).mockResolvedValue([{ player: "0xa", points: 540 }, { player: "0xb", points: 14 }]);
     vi.setSystemTime(CHECKED - 1);
     await t.action(internal.checker.run, {});
     expect(kinds()).toEqual([]);
@@ -280,7 +280,7 @@ describe("paying", () => {
   it("puts a pushed-off score back first", async () => {
     const t = setup();
     await apply(t, created, save("0xa", MID));
-    vi.mocked(chain.readRanks).mockResolvedValueOnce([]).mockResolvedValueOnce([{ player: "0xa", points: 542 }]);
+    vi.mocked(chain.readRanks).mockResolvedValueOnce([]).mockResolvedValueOnce([{ player: "0xa", points: 540 }]);
     vi.setSystemTime(CHECKED);
     await t.action(internal.checker.run, {});
     expect(kinds()).toEqual(["relist", "settle"]);
@@ -289,7 +289,7 @@ describe("paying", () => {
   it("holds back when the chain has a score this copy has not read", async () => {
     const t = setup();
     await apply(t, created, save("0xa", MID));
-    vi.mocked(chain.readRanks).mockResolvedValue([{ player: "0xnew", points: 9_000 }, { player: "0xa", points: 542 }]);
+    vi.mocked(chain.readRanks).mockResolvedValue([{ player: "0xnew", points: 9_000 }, { player: "0xa", points: 540 }]);
     vi.setSystemTime(CHECKED);
     await t.action(internal.checker.run, {});
     expect(kinds()).toEqual([]);
