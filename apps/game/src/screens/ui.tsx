@@ -140,3 +140,46 @@ export function ChallengeMeter(props: { snap: PracticeSnapshot }) {
     </div>
   );
 }
+
+/** The ice star's power running down. It takes the challenge bar's place, so it covers nothing new. */
+export function PowerMeter(props: { left: number; total: number }) {
+  const seconds = Math.ceil(props.left / 60);
+  return (
+    <div className="meter meter-power">
+      <div
+        className="meter-track"
+        role="progressbar"
+        aria-label={t("power")}
+        aria-valuenow={seconds}
+        aria-valuemin={0}
+        aria-valuemax={Math.ceil(props.total / 60)}
+      >
+        <span style={{ width: `${Math.min(1, props.left / Math.max(1, props.total)) * 100}%` }} />
+      </div>
+      <p className="meter-text">
+        <Icon name="star" /> {t("power")} <Digits text={`${seconds} s`} />
+      </p>
+    </div>
+  );
+}
+
+/** How close a prize try is to first place. */
+export function LeadMeter(props: { points: number; toBeat: number | null }) {
+  const goal = (props.toBeat ?? 0) + 1;
+  const leads = props.points >= goal;
+  return (
+    <div className={leads ? "meter meter-done" : "meter"}>
+      <div
+        className="meter-track"
+        role="progressbar"
+        aria-label={t("prizeToBeat")}
+        aria-valuenow={Math.min(props.points, goal)}
+        aria-valuemin={0}
+        aria-valuemax={goal}
+      >
+        <span style={{ width: `${Math.min(1, props.points / goal) * 100}%` }} />
+      </div>
+      <p className="meter-text">{leads ? t("prizeLeading") : `${(goal - props.points).toLocaleString("en-US")} ${t("prizeToLead")}`}</p>
+    </div>
+  );
+}

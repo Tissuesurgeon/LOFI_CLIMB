@@ -384,6 +384,13 @@ public fun entry_at(game: &Game, i: u64): (address, u64, u64, u64, bool) {
     (e.player, e.score, e.points, e.ticks, e.objective_met)
 }
 
+public(package) fun is_paused(game: &Game): bool { game.paused }
+
+/// The newest rules table with `modifier` applied, for prize challenges.
+public(package) fun params_with(game: &Game, modifier: u64): vector<u64> {
+    sim::apply_pairs(&game.params, &game.modifiers[modifier])
+}
+
 public fun run_seed(run: &Run): u64 { run.seed }
 
 public fun run_week(run: &Run): u64 { run.week }

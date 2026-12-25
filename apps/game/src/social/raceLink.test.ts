@@ -39,8 +39,10 @@ describe("race links", () => {
     expect(decodeRace("AQ")).toBeNull();
     expect(decodeRace("A".repeat(MAX_RACE_CHARS + 1))).toBeNull();
     const code = encodeRace(playedGhost().ghost);
-    expect(code.startsWith("Ag")).toBe(true);
-    expect(decodeRace("AQ" + code.slice(2))).toBeNull(); // a link from before the jump rules changed
+    expect(code.startsWith("Aw")).toBe(true);
+    // Links from before the jump rules changed, and from before the golden ice star.
+    expect(decodeRace("AQ" + code.slice(2))).toBeNull();
+    expect(decodeRace("Ag" + code.slice(2))).toBeNull();
     expect(decodeRace(encodeRace({ seed: "0", logHex: "" }))).toBeNull();
   });
 

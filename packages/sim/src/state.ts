@@ -48,6 +48,10 @@ export interface State {
   bonus: number;
   nearStreak: number;
   minClear: number;
+  /** Lofi smashes snowballs on ticks before this one: the golden ice star's power. */
+  powerUntil: number;
+  /** The obstacle he is at has been smashed: it can no longer hurt him or count as a near miss. */
+  smashed: boolean;
   /** Index of the course entry whose obstacle comes next. */
   entry: number;
   /** The uncollected snowflake between the previous obstacle and the next one. */
@@ -74,6 +78,8 @@ export function createState(): State {
     bonus: 0,
     nearStreak: 0,
     minClear: NO_CLEARANCE,
+    powerUntil: 0,
+    smashed: false,
     entry: 0,
     flake: null,
     counters: { spikes: 0, boulders: 0, owls: 0, crevasses: 0, nearMisses: 0, bestNearStreak: 0, snowflakes: 0, golden: 0 },

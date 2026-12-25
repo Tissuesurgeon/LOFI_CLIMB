@@ -441,7 +441,57 @@ def cloud_and_sky():
     save(img(a), "moon.webp", 90)
 
 
-JOBS = {"owl": [(owl, ())], "balls": [(balls, ())], "trail": [(trail, ())], "sky": [(cloud_and_sky, ()), (mountains, ("far",)), (mountains, ("mid",))]}
+def star():
+    """The golden ice star: a fat five-point star cut into ice facets, on a soft glow."""
+    k, n = 4, 192
+    N = n * k
+    c = N / 2
+    R, q = 62 * k, 33 * k
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        r = R if i % 2 == 0 else q
+        pts.append((c + math.cos(a) * r, c + math.sin(a) * r))
+    # Rounded silhouette: a joined outline drawn over the polygon.
+    def solid(width):
+        m = Image.new("L", (N, N), 0)
+        d = ImageDraw.Draw(m)
+        d.polygon(pts, fill=255)
+        d.line(pts + pts[:2], fill=255, width=int(width), joint="curve")
+        for x, y in pts:
+            d.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=255)
+        return m
+    yy, xx = np.mgrid[0:N, 0:N]
+    glow = np.zeros((N, N, 4), np.float32)
+    glow[..., :3] = (255, 214, 92)
+    glow[..., 3] = 150 * smooth(1 - np.hypot(xx - c, yy - c) / (N / 2)) ** 1.3
+    out = img(glow)
+    out.paste(Image.new("RGBA", (N, N), NAVY + (255,)), (0, 0), solid(22 * k))
+    face = Image.new("RGBA", (N, N), (255, 205, 66, 255))
+    d = ImageDraw.Draw(face)
+    # Light comes from the upper left, as on the snowballs.
+    light = (-0.6, -0.8)
+    lo, hi = np.array([226, 142, 22]), np.array([255, 238, 150])
+    for i in range(10):
+        a, b = pts[i], pts[(i + 1) % 10]
+        mx, my = (a[0] + b[0]) / 2 - c, (a[1] + b[1]) / 2 - c
+        # Each point has a bright and a shaded side, like cut ice.
+        side = 0.2 if i % 2 == 0 else -0.2
+        s = 0.5 + 0.42 * (mx * light[0] + my * light[1]) / math.hypot(mx, my) + side * (1 if mx < 0 else -1) * -0.5
+        col = tuple(int(v) for v in lo + (hi - lo) * min(1, max(0, s)))
+        # Reach past the edge so no gap shows under the outline.
+        far = [(c + (x - c) * 1.2, c + (y - c) * 1.2) for x, y in (a, b)]
+        d.polygon([(c, c), *far], fill=col + (255,))
+    # The smaller, paler star in the middle is the thick ice at its heart.
+    inner = [(c + (x - c) * 0.5, c + (y - c) * 0.5) for x, y in pts]
+    d.polygon(inner, fill=(255, 246, 196, 255))
+    d.ellipse([c - 31 * k, c - 30 * k, c - 21 * k, c - 24 * k], fill=(255, 255, 255, 235))
+    d.ellipse([c - 5 * k, c - 46 * k, c + 1 * k, c - 30 * k], fill=(255, 255, 255, 235))
+    out.paste(face, (0, 0), solid(9 * k))
+    save(out.resize((n, n), Image.LANCZOS), "star.webp", 92)
+
+
+JOBS = {"star": [(star, ())], "owl": [(owl, ())], "balls": [(balls, ())], "trail": [(trail, ())], "sky": [(cloud_and_sky, ()), (mountains, ("far",)), (mountains, ("mid",))]}
 
 
 def run(job):

@@ -1,170 +1,100 @@
-import { Transaction } from "@mysten/sui/transactions";
 import { describe, expect, it } from "vitest";
-import fixture from "./odds.fixture.json" with { type: "json" };
 import {
-  BASE_RUNS,
-  DAY_MS,
-  GAS_PER_STEP_MIST,
-  GOLD_ONE_IN,
-  MAX_BONUS_RUNS,
-  POINTS,
-  RISK_BPS,
-  VERSION,
-  WEEK_MS,
-  assertRandomSafe,
-  bankedIfStop,
-  cashOutAndClaim,
-  claimMission,
-  climb,
-  climbedEvents,
-  commandOrder,
-  createProfile,
-  estimateRunCost,
-  expectedValue,
+  challengeProblem,
+  createChallenge,
   formatTestnetSui,
-  getActiveRun,
-  getProfile,
-  isNearMiss,
   loadDeployment,
-  nearMissCopy,
-  restartAndClimb,
-  riskAt,
-  rollSeason,
-  runEndedEvents,
-  startAndClimb,
-  survivalTo,
+  parsePrizeEvent,
+  parseTestnetSui,
+  PRIZE_LIMITS,
+  shares,
+  SPLITS,
+  startTry,
+  type NewChallenge,
 } from "./index.js";
 
-const hex = (byte: string) => `0x${byte.repeat(32)}`;
-const dep = loadDeployment({
-  network: "testnet",
-  packageId: hex("f0"),
-  gameConfigId: hex("c1"),
-  leaderboardId: hex("1b"),
-  registryId: hex("ae"),
-  badgeArtId: hex("b4"),
+const PKG = `0x${"a".repeat(64)}`;
+const OBJ = `0x${"b".repeat(64)}`;
+const dep = loadDeployment({ packageId: PKG, gameId: OBJ });
+const NOW = 1_800_000_000_000;
+const good: NewChallenge = {
+  title: "Snow race",
+  prizeMist: 500_000_000n,
+  split: [60, 30, 10],
+  modifier: 0,
+  tries: 3,
+  endMs: NOW + 3_600_000,
+  checkMs: 3_600_000,
+};
+
+describe("deployment", () => {
+  it("needs real ids", () => {
+    expect(() => loadDeployment({ packageId: PKG })).toThrow("gameId");
+    expect(() => loadDeployment(null)).toThrow();
+  });
 });
-const profileId = hex("11");
-const runId = hex("22");
-const sender = hex("ab");
 
-describe("@lofi/sdk", () => {
-  it("exports a version and the odds parsed from the Move source", () => {
-    expect(VERSION).toBe("0.0.1");
-    expect(RISK_BPS).toEqual(fixture.riskBps);
-    expect(POINTS).toEqual(fixture.points);
-    expect(GOLD_ONE_IN).toBe(fixture.goldOneIn);
-    expect(BASE_RUNS).toBe(fixture.baseRuns);
-    expect(MAX_BONUS_RUNS).toBe(fixture.maxBonusRuns);
-    expect(DAY_MS).toBe(fixture.dayMs);
-    expect(WEEK_MS).toBe(fixture.weekMs);
-    expect(RISK_BPS).toHaveLength(15);
+describe("amounts", () => {
+  it("reads and writes testnet SUI", () => {
+    expect(parseTestnetSui("0.5")).toBe(500_000_000n);
+    expect(parseTestnetSui("0,5")).toBe(500_000_000n);
+    expect(parseTestnetSui(".25")).toBe(250_000_000n);
+    expect(parseTestnetSui("12")).toBe(12_000_000_000n);
+    for (const bad of ["", ".", "-1", "1e3", "abc", "1.0000000001"]) expect(parseTestnetSui(bad)).toBeNull();
+    expect(formatTestnetSui(1_500_000_000n)).toBe("1.5");
+    expect(formatTestnetSui(1_234_000_000_000n)).toBe("1,234");
+    expect(formatTestnetSui(10_000_000n)).toBe("0.01");
+    expect(formatTestnetSui(0n)).toBe("0");
+  });
+});
+
+describe("challenge limits", () => {
+  it("catches what the contract would refuse", () => {
+    const check = (patch: Partial<NewChallenge>) => challengeProblem({ ...good, ...patch }, NOW);
+    expect(check({})).toBeNull();
+    expect(check({ title: " " })).toBe("title");
+    expect(check({ title: "é".repeat(31) })).toBe("title");
+    expect(check({ prizeMist: PRIZE_LIMITS.minPrizeMist - 1n })).toBe("prize");
+    expect(check({ split: [30, 70] })).toBe("split");
+    expect(check({ split: [60, 30] })).toBe("split");
+    expect(check({ tries: 21 })).toBe("tries");
+    expect(check({ endMs: NOW + 1_000 })).toBe("time");
+    expect(check({ checkMs: 1_000 })).toBe("time");
   });
 
-  it("computes survival, a stop, and the value of one more ledge", () => {
-    expect(survivalTo(0)).toBe(1);
-    expect(survivalTo(1)).toBeCloseTo(0.99);
-    expect(bankedIfStop(0)).toBe(0);
-    expect(bankedIfStop(2)).toBe(22);
-    expect(riskAt(9)).toBe(1900);
-    expect(expectedValue(0)).toBeCloseTo(0.99 * 10 * 1.1);
+  it("offers a valid split for each number of places, and shares out exactly the prize", () => {
+    for (const [places, split] of Object.entries(SPLITS)) {
+      expect(split).toHaveLength(Number(places));
+      expect(challengeProblem({ ...good, split }, NOW)).toBeNull();
+      expect(shares(1_000_000_007n, split).reduce((a, b) => a + b, 0n)).toBe(1_000_000_007n);
+    }
+    // The figures prize_tests.move expects.
+    expect(shares(1_000_000_007n, [60, 30, 10])).toEqual([600_000_005n, 300_000_002n, 100_000_000n]);
+  });
+});
+
+describe("transactions", () => {
+  it("puts nothing after the random draw", () => {
+    const commands = startTry(dep, OBJ).getData().commands;
+    expect(commands.map((c) => c.$kind)).toEqual(["MoveCall"]);
   });
 
-  it("spots a near miss without banned wording", () => {
-    expect(isNearMiss(7, 8)).toBe(true);
-    expect(isNearMiss(6, 8)).toBe(false);
-    expect(isNearMiss(0, 0)).toBe(false);
-    expect(nearMissCopy.body.toLowerCase()).not.toMatch(/\b(bet|wager|earn|token)\b/);
+  it("locks the prize from the creator's own coin", () => {
+    expect(createChallenge(dep, good).getData().commands.map((c) => c.$kind)).toEqual(["SplitCoins", "MoveCall"]);
+  });
+});
+
+describe("events", () => {
+  it("reads a save whether the log comes as base64 or numbers", () => {
+    const json = { challenge: OBJ, try_id: OBJ, player: OBJ, seed: "18446744073709551615", points: "542", ticks: "1911" };
+    const a = parsePrizeEvent(PKG, `${PKG}::prize::TrySubmitted`, { ...json, log: "hAVh" });
+    const b = parsePrizeEvent(PKG, `${PKG}::prize::TrySubmitted`, { ...json, log: [0x84, 0x05, 0x61] });
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ kind: "submitted", points: 542, ticks: 1911, seed: "18446744073709551615", logHex: "840561" });
   });
 
-  it("builds the allowed batches and rejects a second climb or a call after one", () => {
-    const sender = "0xabc";
-    expect(commandOrder(createProfile(dep))).toEqual(["profile::create_profile"]);
-    expect(commandOrder(startAndClimb(dep, profileId, sender))).toEqual([
-      "run::start_run",
-      "run::climb",
-      "TransferObjects",
-    ]);
-    expect(commandOrder(climb(dep, runId))).toEqual(["run::climb"]);
-    expect(commandOrder(restartAndClimb(dep, profileId, sender, runId))).toEqual([
-      "run::cash_out",
-      "run::start_run",
-      "run::climb",
-      "TransferObjects",
-    ]);
-    expect(commandOrder(cashOutAndClaim(dep, runId, profileId, { missionIdxs: [0], badge: true }))).toEqual([
-      "run::cash_out",
-      "run::claim_mission",
-      "profile::claim_badge_upgrade",
-    ]);
-    expect(commandOrder(claimMission(dep, profileId, 1))).toEqual(["run::claim_mission"]);
-    expect(commandOrder(rollSeason(dep))).toEqual(["leaderboard::roll_season"]);
-
-    expect(() => assertRandomSafe(startAndClimb(dep, profileId, sender))).not.toThrow();
-    expect(() => assertRandomSafe(climb(dep, runId))).not.toThrow();
-    expect(() => assertRandomSafe(restartAndClimb(dep, profileId, sender))).not.toThrow();
-
-    const two = climb(dep, runId);
-    two.moveCall({
-      target: `${dep.packageId}::run::climb`,
-      arguments: [two.object(dep.gameConfigId), two.object(runId), two.object.random()],
-    });
-    expect(() => assertRandomSafe(two)).toThrow(/only one climb/);
-
-    const after = climb(dep, runId);
-    after.moveCall({
-      target: `${dep.packageId}::profile::claim_badge_upgrade`,
-      arguments: [after.object(dep.badgeArtId), after.object(profileId)],
-    });
-    expect(() => assertRandomSafe(after)).toThrow(/TransferObjects or MergeCoins/);
-  });
-
-  it("estimates a run in testnet SUI", () => {
-    expect(GAS_PER_STEP_MIST).toBe(2_988_163n);
-    const eight = estimateRunCost(8);
-    expect(eight.mist).toBe(4_622_260n + 7n * GAS_PER_STEP_MIST + 2_000_000n);
-    expect(eight.testnetSui).toBe(formatTestnetSui(eight.mist));
-    expect(eight.testnetSui.startsWith("0.027")).toBe(true);
-  });
-
-  it("parses chain events and ignores client-shaped numbers that are strings", () => {
-    const events = [
-      {
-        type: "0xpkg::events::Climbed",
-        parsedJson: { run: "0xrun", ledge: "3", altitude: "40", avalanche: false, saved: false, golden: true },
-      },
-      {
-        type: "0xpkg::events::RunEnded",
-        parsedJson: { profile: "0xp", ledge: 3, banked: 40, avalanche: false, near_best: true },
-      },
-    ];
-    expect(climbedEvents(events)[0]).toMatchObject({ ledge: 3, altitude: 40, golden: true });
-    expect(runEndedEvents(events)[0]).toMatchObject({ banked: 40, nearBest: true });
-  });
-
-  it("reads the owned badge and the live run", async () => {
-    const client = {
-      async listOwnedObjects(input: { type?: string }) {
-        if (input.type?.endsWith("::Profile")) {
-          return { objects: [{ objectId: "0xprofile", type: input.type, json: { tier: 0 } }] };
-        }
-        return {
-          objects: [
-            { objectId: "0xdead", type: input.type ?? "", json: { alive: false } },
-            { objectId: "0xlive", type: input.type ?? "", json: { alive: true } },
-          ],
-        };
-      },
-      async getObject() {
-        return { object: { objectId: "0xcfg", type: "config", json: {} } };
-      },
-    };
-    await expect(getProfile(client, "0xplayer", "0xpkg")).resolves.toMatchObject({ objectId: "0xprofile" });
-    await expect(getActiveRun(client, "0xplayer", "0xpkg")).resolves.toMatchObject({ objectId: "0xlive" });
-  });
-
-  it("does not set a gas owner", () => {
-    expect(startAndClimb(dep, profileId, sender).getData().gasData.owner).toBeNull();
-    expect(new Transaction().getData().gasData.owner).toBeNull();
+  it("ignores other packages and other events", () => {
+    expect(parsePrizeEvent(PKG, `${OBJ}::prize::TrySubmitted`, {})).toBeNull();
+    expect(parsePrizeEvent(PKG, `${PKG}::game::RunStarted`, {})).toBeNull();
   });
 });

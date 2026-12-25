@@ -63,5 +63,6 @@ export const CLASSIC_PARAMS: Params = Object.freeze({
   pointsFlake: 5,
   pointsGolden: 50,
   nearMissMax: 12,
+  powerTicks: 900,
   maxTicks: 108_000,
 });

@@ -36,4 +36,11 @@ describe("tips", () => {
     run.sim.state.x = o.x + 10;
     expect(dueTip(run, new Set())).toBeNull();
   });
+
+  it("keeps the big snowball tip for later while the ice star's power is on", () => {
+    const { run, o } = runNearFirst(KIND.BOULDER);
+    run.sim.state.x = o.x - run.params.lofiW - 400;
+    run.sim.state.powerUntil = run.sim.state.tick + 100;
+    expect(dueTip(run, new Set())).toBeNull();
+  });
 });

@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://fullnode.testnet.sui.io https://my.slush.app; frame-src https://my.slush.app
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://fullnode.testnet.sui.io https://my.slush.app https://api.slush.app https://*.convex.cloud wss://*.convex.cloud; frame-src https://my.slush.app
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   # VERIFY: the Slush web wallet may need more connect-src hosts. Do not add Cross-Origin-Opener-Policy: same-origin.

@@ -1,24 +1,33 @@
 {
-  "name": "server",
+  "name": "@lofi/server",
   "private": true,
   "type": "module",
+  "exports": {
+    "./api": {
+      "types": "./convex/_generated/api.d.ts",
+      "default": "./convex/_generated/api.js"
+    }
+  },
   "scripts": {
-    "dev": "wrangler dev",
-    "build": "tsc -p tsconfig.json --noEmit",
-    "test": "./test-workers.sh",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "tsc -p tsconfig.json --noEmit"
+    "dev": "convex dev",
+    "build": "tsc -p convex/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "typecheck": "tsc -p convex/tsconfig.json --noEmit",
+    "lint": "tsc -p convex/tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@convex-dev/rate-limiter": "^0.5.0",
+    "@convex-dev/static-hosting": "0.2.2",
     "@lofi/sdk": "workspace:*",
+    "@lofi/sim": "workspace:*",
     "@mysten/sui": "^3.0.1",
-    "hono": "^4.13.20"
+    "convex": "^1.52.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.9.0",
-    "@cloudflare/workers-types": "^5.20261121.1",
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "convex-test": "^0.0.76",
     "typescript": "~6.0.3",
-    "vitest": "^4.1.0",
-    "wrangler": "^4.166.0"
+    "vitest": "^4.1.0"
   }
 }

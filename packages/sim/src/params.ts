@@ -63,6 +63,7 @@ export const PARAM_KEYS = [
   "pointsFlake",
   "pointsGolden",
   "nearMissMax",
+  "powerTicks",
   "maxTicks",
 ] as const;
 
@@ -127,7 +128,7 @@ export const DEFAULT_PARAMS: Params = Object.freeze({
   flakeYMin: 60,
   flakeYMax: 260,
   flakeSize: 40,
-  goldenOneIn: 25,
+  goldenOneIn: 12,
   pointsSpikes: 10,
   pointsBoulder: 20,
   pointsOwl: 15,
@@ -137,6 +138,8 @@ export const DEFAULT_PARAMS: Params = Object.freeze({
   pointsFlake: 5,
   pointsGolden: 50,
   nearMissMax: 12,
+  // 15 s of smashing snowballs after a golden ice star. Owls still end the run.
+  powerTicks: 900,
   // 6 min 40 s. A challenge must replay any credited run inside one transaction (about 173 computation units a tick, 5M cap).
   maxTicks: 24_000,
 });
@@ -149,7 +152,7 @@ export interface Modifier {
 }
 
 export const MODIFIERS: readonly Modifier[] = Object.freeze([
-  { id: 0, key: "blizzard", name: "Blizzard Week", overrides: { flakeChancePct: 100, goldenOneIn: 15 } },
+  { id: 0, key: "blizzard", name: "Blizzard Week", overrides: { flakeChancePct: 100, goldenOneIn: 24 } },
   {
     id: 1,
     key: "owls",

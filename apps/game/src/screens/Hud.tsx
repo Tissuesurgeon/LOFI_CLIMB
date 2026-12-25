@@ -1,6 +1,6 @@
 import { calendarWeek, formatAltitude, formatPoints, formatScore, type PracticeSnapshot } from "../game/practice.js";
 import { t } from "../i18n/index.js";
-import { ChallengeMeter, Digits, Icon } from "./ui.js";
+import { ChallengeMeter, Digits, Icon, LeadMeter, PowerMeter } from "./ui.js";
 
 /** A short text that rises from Lofi and fades. Positions are stage fractions. */
 export interface Pop {
@@ -15,6 +15,8 @@ export function Hud(props: {
   snap: PracticeSnapshot;
   best: number;
   practice: boolean;
+  /** On a prize try: the challenge's name and the score to beat, in place of the weekly one. */
+  prize?: { title: string; toBeat: number | null } | null;
   /** Runs on this week's board. */
   runCount: number;
   showHint: boolean;
@@ -35,11 +37,20 @@ export function Hud(props: {
           <img className="challenge-emblem" src="/art/runner/emblem.webp" alt="" />
           <div className="challenge-copy">
             <p className="challenge-label">
-              {t("weeklyChallenge")}
+              {props.prize ? snap.modifierName : t("weeklyChallenge")}
+              {props.prize ? <span className="practice-tag prize-tag">{t("prizeTag")}</span> : null}
               {props.practice ? <span className="practice-tag">{t("practiceTag")}</span> : null}
             </p>
-            <p className="challenge-title">{snap.modifierName}</p>
-            <ChallengeMeter snap={snap} />
+            <p className={props.prize ? "challenge-title challenge-title-long" : "challenge-title"}>
+              {props.prize ? props.prize.title : snap.modifierName}
+            </p>
+            {snap.powerLeft > 0 ? (
+              <PowerMeter left={snap.powerLeft} total={snap.powerTicks} />
+            ) : props.prize ? (
+              <LeadMeter points={snap.points} toBeat={props.prize.toBeat} />
+            ) : (
+              <ChallengeMeter snap={snap} />
+            )}
           </div>
         </div>
         {props.onBoard ? (
@@ -92,7 +103,7 @@ export function Hud(props: {
         <p
           key={pop.id}
           className={`hud-pop pop-${pop.tone}`}
-          style={{ left: `${pop.x * 100}%`, top: `${pop.y * 100}%` }}
+          style={{ left: `clamp(78px, ${pop.x * 100}%, calc(100% - 78px))`, top: `${pop.y * 100}%` }}
           aria-hidden="true"
         >
           {pop.text}

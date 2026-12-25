@@ -5,7 +5,8 @@ import { NO_CLEARANCE, type State } from "./state.js";
 
 /**
  * Lofi's box is [x, x + lofiW) by [y, y + height), height lofiDuckH while
- * ducking on the trail. Touching an obstacle box ends the run. A crevasse ends
+ * ducking on the trail. Touching an obstacle box ends the run, unless it is a
+ * snowball and the ice star's power is on: then it is smashed. A crevasse ends
  * it when Lofi's centre is over the gap while he is on the trail.
  */
 export function collide(s: State, course: CourseSource, p: Params): void {
@@ -27,11 +28,17 @@ export function collide(s: State, course: CourseSource, p: Params): void {
     }
   } else if (o.x < right && left < o.x + o.w) {
     if (bottom < o.yTop && o.yBottom < top) {
-      s.alive = false;
-      return;
+      const snowball = o.kind === KIND.SPIKES || o.kind === KIND.BOULDER;
+      // Once smashed it stays smashed, even if the power runs out on top of it.
+      if (!s.smashed && !(snowball && s.tick < s.powerUntil)) {
+        s.alive = false;
+        return;
+      }
+      s.smashed = true;
+    } else {
+      const clearance = bottom >= o.yTop ? bottom - o.yTop : o.yBottom - top;
+      if (clearance < s.minClear) s.minClear = clearance;
     }
-    const clearance = bottom >= o.yTop ? bottom - o.yTop : o.yBottom - top;
-    if (clearance < s.minClear) s.minClear = clearance;
   }
 
   if (o.x + o.w <= left) {
@@ -42,7 +49,10 @@ export function collide(s: State, course: CourseSource, p: Params): void {
   collectFlake(s, p, left, right, bottom, top);
 }
 
-/** Points for a cleared obstacle, plus the near-miss combo when the closest tick was within `nearMissMax`. */
+/**
+ * Points for a cleared obstacle, plus the near-miss combo when the closest tick
+ * was within `nearMissMax`. A smashed one gives its points and leaves the combo alone.
+ */
 function resolve(s: State, o: Obstacle, p: Params): void {
   const c = s.counters;
   if (o.kind === KIND.SPIKES) {
@@ -58,7 +68,9 @@ function resolve(s: State, o: Obstacle, p: Params): void {
     s.bonus += p.pointsOwl;
     c.owls += 1;
   }
-  if (s.minClear <= p.nearMissMax) {
+  if (s.smashed) {
+    s.smashed = false;
+  } else if (s.minClear <= p.nearMissMax) {
     s.nearStreak += 1;
     s.bonus += p.pointsNearMiss * Math.min(s.nearStreak, p.comboMax);
     c.nearMisses += 1;
@@ -77,7 +89,11 @@ function collectFlake(s: State, p: Params, left: number, right: number, bottom: 
   if (f.x < right + half && left < f.x + half && f.y < top + half && bottom < f.y + half) {
     s.bonus += f.golden ? p.pointsGolden : p.pointsFlake;
     s.counters.snowflakes += 1;
-    if (f.golden) s.counters.golden += 1;
+    if (f.golden) {
+      s.counters.golden += 1;
+      // Power for the next `powerTicks` ticks. A second star starts the time again.
+      s.powerUntil = s.tick + 1 + p.powerTicks;
+    }
     s.flake = null;
   } else if (f.x + half <= left) {
     s.flake = null;

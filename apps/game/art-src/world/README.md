@@ -5,7 +5,7 @@
 
 ```sh
 python -I build.py              # everything, a few seconds
-python -I build.py owl trail    # only some: owl, balls, trail, sky
+python -I build.py owl trail    # only some: owl, balls, trail, sky, star
 ```
 
 It needs Python 3 with numpy and Pillow.
@@ -19,6 +19,7 @@ It needs Python 3 with numpy and Pillow.
 - **trail**: the painted trail without the pink cut-out edge, with drifts and
   glints. It repeats sideways. The last two rows are clear on purpose, or a
   hairline shows above the snow.
+- **star**: the golden ice star that gives Lofi his power, with its glow.
 - **sky**: a gradient for each time of day, stars, moon, clouds, and the far
   and near mountains as cut-outs. The mountains are saved in daylight only;
   the game grades them for dusk, night and blizzard with the colours in

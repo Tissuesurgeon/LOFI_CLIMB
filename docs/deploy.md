@@ -1,12 +1,38 @@
 # Deploy
 
-Testnet only. Nothing here sends a transaction for the player.
+Testnet only. Convex runs the server and database, and hosts the page.
 
-1. `pnpm exec wrangler login`
-2. Create the D1 database and put its id in `apps/server/wrangler.toml`.
-3. Set the Worker secret `SESSION_SECRET`. It stays out of git.
-4. `bash scripts/deploy-all.sh`
+## Work on it locally
 
-`scripts/deploy-all.sh` stops before any deploy when wrangler is not logged in. `scripts/sync-env.ts` copies public ids into the game env file.
+1. `pnpm install`
+2. `pnpm run dev`. The first time, Convex asks you to log in and pick a project. The game opens at http://localhost:5173.
 
-The game's `public/_headers` allows the page to talk to the testnet fullnode and Slush. It does not set a same-origin opener policy. The longer checklist is [browser-deployment-guide.md](browser-deployment-guide.md).
+## Go live
+
+1. Once: `pnpm --filter @lofi/server exec convex login`.
+2. `pnpm run deploy:all`. It deploys the server, builds the page with the live address, and uploads it. The last lines print the page's address.
+3. Open the page on a laptop and a phone.
+
+Until the contract is published, the live game is practice only: the Prize challenges button is hidden and the server jobs do nothing. After publishing, run `pnpm run deploy:all` again to turn prizes on. Then set the name shown in the sign-in message: `pnpm --filter @lofi/server exec convex env set APP_HOST your-site.convex.site --prod`.
+
+## Put the contract on testnet (once, or after a contract change)
+
+1. Put about 1.5 testnet SUI in your Sui CLI wallet from https://faucet.sui.io. Testnet charges a flat 1 for any publish.
+2. `pnpm run deploy:contract`. It tests, publishes, and writes the public ids to `deployments/testnet.json` and `packages/sdk/src/deployed.ts`. Commit both.
+3. If the server already ran with an older package: `pnpm --filter @lofi/server exec convex run jobs:reset` (add `--prod` for the live one). A new package starts with no challenges. Old ones stay in the old package, where anyone can still settle them.
+
+## Start the score checker (once for each deployment)
+
+1. `pnpm exec tsx scripts/new-checker.ts` for development, or with `--prod` for live. It keeps the key as a Convex secret and prints only the address.
+2. Send that address 2 testnet SUI. Checking one 2 minute run can cost about 1.2.
+
+## If something looks wrong
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| No Prize challenges button | The contract was not published when the page was built | Publish it, then run `pnpm run deploy:all` |
+| Scores stay "Not checked yet", or prizes are not paid | The checker wallet is empty or has no key | Read the `jobs` table and the logs in the Convex dashboard, then top up the wallet |
+| The list is empty after a new publish | The server still reads from its old place | Run `jobs:reset` as above |
+| A title should not be shown | Anyone can write a title | `pnpm --filter @lofi/server exec convex run challenges:hide '{"id":"0x…","hidden":true}'` |
+
+The content rules in `apps/game/public/_headers` let the page talk to Convex, the testnet node and Slush only. Convex does not read that file, so the build copies the rules into the page.

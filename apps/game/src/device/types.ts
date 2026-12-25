@@ -1,10 +1,11 @@
-export type HapticKind = "select" | "nearMiss" | "flake" | "golden" | "milestone" | "crash";
+export type HapticKind = "select" | "nearMiss" | "flake" | "golden" | "smash" | "milestone" | "crash";
 
 export const HAPTIC_PATTERNS: Record<HapticKind, number[]> = {
   select: [8],
   nearMiss: [14],
   flake: [6],
   golden: [20, 40, 20, 40, 60],
+  smash: [24, 20, 16],
   milestone: [10, 30, 10],
   crash: [60, 40, 120],
 };

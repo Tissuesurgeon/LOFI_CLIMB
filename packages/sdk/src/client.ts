@@ -1,13 +1,8 @@
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 
-const FULLNODES = {
-  testnet: "https://fullnode.testnet.sui.io:443",
-} as const;
+export const TESTNET_URL = "https://fullnode.testnet.sui.io:443";
 
-/** VERIFY: @mysten/sui 3 documents SuiGrpcClient for reads and execution. JSON-RPC is gone. */
-export function makeSuiClient(network: "testnet" = "testnet"): SuiGrpcClient {
-  return new SuiGrpcClient({
-    network,
-    baseUrl: FULLNODES[network],
-  });
+/** `url` is only for a local network in tests. */
+export function makeSuiClient(url: string = TESTNET_URL): SuiGrpcClient {
+  return new SuiGrpcClient({ network: url === TESTNET_URL ? "testnet" : "localnet", baseUrl: url });
 }

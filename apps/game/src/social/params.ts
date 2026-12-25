@@ -4,6 +4,8 @@ export interface LaunchParams {
   ref?: string;
   ghost?: string;
   crew?: string;
+  /** A prize challenge's object id. */
+  challenge?: string;
 }
 
 export function readLaunchParams(search: string): LaunchParams {
@@ -13,6 +15,8 @@ export function readLaunchParams(search: string): LaunchParams {
     const value = params.get(key) ?? "";
     if (CODE.test(value)) out[key] = value;
   }
+  const challenge = params.get("challenge") ?? "";
+  if (/^0x[0-9a-f]{64}$/.test(challenge)) out.challenge = challenge;
   return out;
 }
 

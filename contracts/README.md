@@ -1,10 +1,11 @@
 # lofi_jump
 
-The Move package behind ranked runs in Lofi's Climb. Testnet only. Players sign every transaction and pay their own testnet gas. Testnet SUI has no value.
+The Move package behind prize challenges and ranked runs in Lofi's Climb. Testnet only. Players sign every transaction and pay their own testnet gas. Testnet SUI has no value.
 
-`sui move test` runs 259 tests:
+`sui move test` runs 318 tests:
 - `tests/vectors_tests.move` (generated) replays all 240 golden vectors with `sim` and must match the TypeScript sim exactly.
 - `tests/game_tests.move` covers the ranked flow.
+- `tests/prize_tests.move` covers prize challenges, and that the prize paid in always equals the prize paid out.
 
 ## Modules
 
@@ -12,6 +13,18 @@ The Move package behind ranked runs in Lofi's Climb. Testnet only. Players sign 
 | --- | --- |
 | `sim` | A line-by-line port of `packages/sim`. `replay(params, seed, log, max_ticks)` returns the ticks, points, distance and counters. Its parameter block is generated from `packages/sim/src/params.ts` by `scripts/params-to-move.ts`. |
 | `game` | The shared `Game` object (parameter table and weekly board), the soulbound `Run`, and `start_ranked`, `submit_run` and `challenge`. |
+| `prize` | Challenges with a prize that their creator locks in: `create`, `cancel`, `start_try`, `submit_try`, `remove_false`, `relist`, `settle`. |
+
+## How a prize challenge works
+
+1. **`create`** locks the prize (at least 0.01 testnet SUI) in a shared `PrizeChallenge`, with a title, 1 to 5 paid places, one trail condition, 1 to 20 tries for each player, 5 minutes to 30 days open, and 10 minutes to 7 days of checking. The rules table is copied in, so later changes cannot touch it.
+2. **`start_try`** is a private `entry` function. It draws a new course with `sui::random` and gives a `Try` that cannot be transferred.
+3. **`submit_try`** takes the inputs, points and ticks, before the challenge ends and within 10 minutes of the start. Runs end at 7,200 ticks (2 minutes). Each player's best stays on a 50-place board. Between equal scores, the earlier save is first.
+4. **`remove_false`** replays a player's saved run. If it does not match, the score goes and the player is barred. If it does, the call fails and nothing changes. Checking then lasts at least 30 more minutes.
+5. **`relist`** puts back a true score that false ones pushed off the board.
+6. **`settle`** pays each place after checking ends. Unfilled places go back to the creator. Anyone can call it.
+
+The creator cannot enter, and can `cancel` only before the first try. No admin function can touch a prize.
 
 ## How a ranked run is checked
 

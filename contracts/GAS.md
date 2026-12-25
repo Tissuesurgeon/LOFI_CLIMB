@@ -6,11 +6,13 @@ Measured on a local network with Sui CLI 1.84.1 (`sui start`, then `sui client c
 
 | Run | Ticks | Computation units | Per tick |
 | --- | --- | --- | --- |
-| Golden v019, Owl Migration, 6,074 points | 16,966 | 2,897,000 | 171 |
-| Golden v239, Night Shift, 6,026 points | 16,864 | 2,916,000 | 173 |
-| Golden v119, Night Shift, 6,047 points | 16,594 | 2,835,000 | 171 |
+| Golden v134, Low Gravity, 6,264 points | 16,557 | 2,784,000 | 168 |
+| Golden v019, Owl Migration, 6,081 points | 16,523 | 2,790,000 | 169 |
+| Golden v239, Night Shift, 6,059 points | 16,465 | 2,807,000 | 170 |
 
-A transaction may use at most 5,000,000 computation units. The run cap of 24,000 ticks (6 min 40 s) is about 4.15M units, so `challenge` can always replay a credited run.
+Measured again on 24 December 2026 after the golden ice star was added. The older rules cost 170 to 173 units a tick on the same network.
+
+A transaction may use at most 5,000,000 computation units. The run cap of 24,000 ticks (6 min 40 s) is about 4.1M units, so `challenge` can always replay a credited run.
 
 A full replay on every save would cost a long run about 2.3 testnet SUI. That is why saving is optimistic and `challenge` does the replay.
 
@@ -22,7 +24,24 @@ A full replay on every save would cost a long run about 2.3 testnet SUI. That is
 | `submit_run`, 300-byte log | 1,000 | about 17.2M MIST | about 13.7–18.9M MIST |
 | `challenge`, short run, entry removed | 1,000 | about 11.9M MIST | about 17.2M MIST |
 
-A ranked run (start plus save) costs about 0.01 testnet SUI net. A long challenge costs its replay, at about 172 units a tick.
+A ranked run (start plus save) costs about 0.01 testnet SUI net. A long challenge costs its replay, at about 170 units a tick.
+
+## Prize challenges
+
+Measured on a local network with `scripts/prize-e2e.ts`. Net is computation plus storage paid, less storage refunded.
+
+| Call | Net testnet SUI |
+| --- | --- |
+| `create` | 0.0076 |
+| `start_try` | 0.0006 to 0.0029 |
+| `submit_try`, 7 s to 19 s runs | -0.0009 to 0.0017 |
+| `submit_try`, 2 minute run | 0.0028 |
+| `cancel` | 0.0020, and the prize comes back |
+| `remove_false` on a 2 minute run, plus two `settle` calls | 1.19 |
+
+## Publishing
+
+On 23 December 2026 testnet (protocol 147) charged 1.05 in computation and 0.19 in storage to publish this package. A package with only `sim` still cost 1.01 in computation, so about 1 of it is a flat fee. A local network on protocol 142 charged 0.002.
 
 ## Why entries live in a Table
 

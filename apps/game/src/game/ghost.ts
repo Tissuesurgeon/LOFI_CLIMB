@@ -3,7 +3,7 @@
  * sim, fed the recorded inputs, stepped to the same tick as the player.
  */
 import { createSim, decodeLog, fromHex, MODIFIERS, stepSim, weekFromSeed, type Action, type InputEvent, type Sim } from "@lofi/sim";
-import { practiceParams, type PracticeGhost } from "./practice.js";
+import { practiceParams, RULES, type PracticeGhost } from "./practice.js";
 
 export class GhostRunner {
   readonly seed: bigint;
@@ -23,6 +23,7 @@ export class GhostRunner {
   /** Null when the saved ghost is malformed or from another version. */
   static from(ghost: PracticeGhost | null): GhostRunner | null {
     if (!ghost || typeof ghost.seed !== "string" || !/^[0-9]{1,20}$/.test(ghost.seed)) return null;
+    if (ghost.rules !== RULES) return null;
     if (typeof ghost.logHex !== "string" || !MODIFIERS[ghost.modifier]) return null;
     const seed = BigInt(ghost.seed);
     if (seed === 0n || weekFromSeed(seed).modifier !== ghost.modifier) return null;

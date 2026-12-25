@@ -63,7 +63,7 @@ const ART = {
   ballLight: "art/runner/world/ball-light.webp",
   ballPlow: "art/runner/world/ball-plow.webp",
   flake: "art/runner/flake.webp",
-  flakeGold: "art/runner/flake-gold.webp",
+  star: "art/runner/world/star.webp",
 } as const;
 const BALLS = ["ballA", "ballB", "ballC"] as const;
 /** The owl's flap (art-src/world/build.py): the origin is the middle of its head and chest. */
@@ -111,6 +111,14 @@ const SWIPE_WINDOW_MS = 70;
 /** Downward travel (screen px) that turns a touch into a duck. */
 const SWIPE_DY = 28;
 const GOLD = 0xffd34d;
+/** The glow behind Lofi while the ice star's power is on, and when it starts to blink (ticks left). */
+const POWER_GLOW = "powerGlow";
+const POWER_WARN_TICKS = 180;
+/** Three blinks a second: quick enough to notice, slow enough to be safe to watch. */
+const POWER_BLINK_TICKS = 20;
+const SPARKS = 7;
+/** How much harder a smashed ball flies apart than one that stopped him. */
+const SMASH_POWER = 1.7;
 
 /** Where to draw Lofi between two sim ticks. */
 export interface Lerp {
@@ -120,6 +128,10 @@ export interface Lerp {
 }
 
 export interface RunSceneHost {
+  /** How much of the art has loaded, 0 to 1. */
+  onArt(loaded: number): void;
+  /** The art is in and painted: a run can start. */
+  onReady(): void;
   onJumpDown(): void;
   onJumpUp(): void;
   onDuckDown(): void;
@@ -216,6 +228,13 @@ export class RunScene extends Phaser.Scene {
   /** x of the obstacle that ended the run, or -1. */
   private hitX = -1;
   private hitAtMs = 0;
+  /** x of each snowball smashed this run, and when. */
+  private smashed = new Map<number, number>();
+  /** x of each snowflake or star picked up this run, so it is gone from the trail behind him. */
+  private takenFlakes = new Set<number>();
+  private flakesSeen = 0;
+  private glow: Phaser.GameObjects.Image | null = null;
+  private sparks: Phaser.GameObjects.Graphics | null = null;
   /** Blender atlas loaded; otherwise the painted poses are shown (fallback). */
   private useRig = false;
   /** The atlas group on screen and the sim tick it started, so air poses play through in order. */
@@ -229,6 +248,7 @@ export class RunScene extends Phaser.Scene {
   }
 
   preload() {
+    this.load.on("progress", (loaded: number) => this.host?.onArt(loaded));
     Object.entries(ART).forEach(([key, path]) => this.load.image(key, path));
     (Object.keys(POSE_FILES) as PoseKey[]).forEach((key) => this.load.image(key, posePath(key)));
     LOFI_ANIM.sheets.forEach((s) =>
@@ -258,6 +278,7 @@ export class RunScene extends Phaser.Scene {
     this.input.on("pointermove", this.onPointerMove, this);
     this.input.on("pointerup", this.onPointerUp, this);
     this.input.on("pointerupoutside", this.onPointerUp, this);
+    this.host?.onReady();
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       if (this.layoutTimer !== null) clearTimeout(this.layoutTimer);
     });
@@ -274,6 +295,7 @@ export class RunScene extends Phaser.Scene {
 
   bind(host: RunSceneHost) {
     this.host = host;
+    if (this.ready) host.onReady();
   }
 
   /** The word over the ghost: BEST for your own run, FRIEND for a race link. */
@@ -329,6 +351,8 @@ export class RunScene extends Phaser.Scene {
     this.world = null;
     this.lofi = null;
     this.lids = null;
+    this.glow = null;
+    this.sparks = null;
     this.shadow = null;
     this.puffs = null;
     this.snow = null;
@@ -399,13 +423,15 @@ export class RunScene extends Phaser.Scene {
     this.ghostImg.setTint(0x9fd4ff);
     this.ghostImg.setVisible(false);
 
+    this.glow = this.add.image(0, 0, this.glowTexture()).setVisible(false);
+    this.sparks = this.add.graphics();
     this.lofi = this.add.image(0, this.groundY + POSE_FOOT_SINK, "pIdle");
     this.lofi.setOrigin(0.5, 1);
     this.sizeLofi("pIdle");
     this.lids = this.add.image(0, 0, this.textures.exists(LOFI_LIDS.key) ? LOFI_LIDS.key : "pIdle");
     this.lids.setOrigin(LOFI_LIDS.originX, LOFI_LIDS.originY);
     this.lids.setVisible(false);
-    this.slope.add([this.trail, this.prints, this.shadow, this.puffs, this.world, this.ghostImg, this.lofi, this.lids]);
+    this.slope.add([this.trail, this.glow, this.prints, this.shadow, this.puffs, this.world, this.ghostImg, this.lofi, this.lids, this.sparks]);
 
     this.ghostTag = this.add.text(0, 0, this.ghostLabel, {
       fontFamily: "Nunito, sans-serif",
@@ -768,6 +794,9 @@ export class RunScene extends Phaser.Scene {
       this.landWeight = 0;
       this.crashStep = 0;
       this.hitX = -1;
+      this.smashed.clear();
+      this.takenFlakes.clear();
+      this.flakesSeen = 0;
       this.printList = [];
       this.camX.reset();
       this.camY.reset();
@@ -806,6 +835,16 @@ export class RunScene extends Phaser.Scene {
       this.burst(snap.x, snap.tick, 6, 1.2);
     }
     this.wasAlive = snap.alive;
+    if (snap.counters.snowflakes > this.flakesSeen) {
+      this.flakesSeen = snap.counters.snowflakes;
+      // The live snowflake always lies just before the obstacle he is heading for.
+      const taken = st.entry > 0 ? run.sim.course.entry(st.entry - 1).flake : null;
+      if (taken) this.takenFlakes.add(taken.x);
+    }
+    if (st.smashed) {
+      const at = run.sim.course.entry(st.entry).obstacle.x;
+      if (!this.smashed.has(at)) this.smashed.set(at, now);
+    }
     if (snap.ducking && !this.wasDucking) this.duckTick = snap.tick;
     else if (!snap.ducking && this.wasDucking) this.unduckTick = snap.tick;
     this.wasDucking = snap.ducking;
@@ -864,6 +903,7 @@ export class RunScene extends Phaser.Scene {
     this.lofi.setPosition(localX, feet);
     this.applyPoseMotion(key, phase);
     this.placeLids(snap.alive);
+    this.drawPower(snap.powerLeft, localX, feet, snap.tick);
     if (this.slope) {
       const headY = headScreenY(this.lofiLeft, this.trailY, localX, feet, this.lofiDisplayH * this.spriteBoost, SLOPE_DEG);
       const clear = keepHeadClear(headY, hudHeadroom(this.W, this.H));
@@ -889,7 +929,6 @@ export class RunScene extends Phaser.Scene {
         drawn += 1;
       }
     }
-    if (run.sim.state.flake) this.drawFlake(run.sim.state.flake, camX, p);
     this.endWorld();
     this.drawGhost(ghost, camX, p, snap.tick);
     this.drawShadow(localX, viewY * drop + crash.up * 110);
@@ -897,6 +936,57 @@ export class RunScene extends Phaser.Scene {
     this.drawPrints(camX, snap.tick);
     this.drawPuffs(camX, fxTick);
     this.drawSnow(fxTick, snap.alive ? speedShare(this.speed) : 0);
+  }
+
+  /** A round golden glow, made once. The canvas renderer has no tint, so it is painted in its colour. */
+  private glowTexture(): string {
+    if (this.textures.exists(POWER_GLOW)) return POWER_GLOW;
+    const n = 256;
+    const tex = this.textures.createCanvas(POWER_GLOW, n, n);
+    if (!tex) return "star";
+    const ctx = tex.getContext();
+    const g = ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    g.addColorStop(0, "rgba(255, 236, 150, 1)");
+    g.addColorStop(0.45, "rgba(255, 208, 70, 0.85)");
+    g.addColorStop(0.75, "rgba(255, 190, 40, 0.32)");
+    g.addColorStop(1, "rgba(255, 180, 30, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, n, n);
+    tex.refresh();
+    return POWER_GLOW;
+  }
+
+  /** The ice star's power: a glow behind Lofi and sparkles around him, blinking when it is nearly over. */
+  private drawPower(left: number, x: number, feet: number, tick: number) {
+    const { glow, sparks } = this;
+    if (!glow || !sparks) return;
+    sparks.clear();
+    glow.setVisible(left > 0);
+    if (left <= 0) return;
+    const still = this.reduceMotion;
+    const h = this.lofiDisplayH * this.spriteBoost;
+    // The middle of his body: he leans forward of his feet.
+    const cx = x + h * 0.2;
+    const cy = feet - h * 0.46;
+    const dim = !still && left <= POWER_WARN_TICKS && left % POWER_BLINK_TICKS < POWER_BLINK_TICKS / 2;
+    const pulse = still ? 1 : 1 + 0.05 * Math.sin(tick * 0.16);
+    glow.setPosition(cx, cy).setDisplaySize(h * 1.45 * pulse, h * 1.5 * pulse).setAlpha(dim ? 0.2 : 0.9);
+    if (still || dim) return;
+    // Four-point sparkles circling him, each fading in and out on its own beat.
+    for (let i = 0; i < SPARKS; i += 1) {
+      const beat = (tick * 0.022 + i / SPARKS) % 1;
+      const a = i * 2.4 + tick * 0.02;
+      const px = cx + Math.cos(a) * h * 0.52;
+      const py = cy + Math.sin(a) * h * 0.5;
+      const r = h * 0.05 * Math.sin(beat * Math.PI);
+      const s = r * 0.28;
+      const points = [
+        { x: px, y: py - r }, { x: px + s, y: py - s }, { x: px + r, y: py }, { x: px + s, y: py + s },
+        { x: px, y: py + r }, { x: px - s, y: py + s }, { x: px - r, y: py }, { x: px - s, y: py - s },
+      ];
+      sparks.fillStyle(i % 2 === 0 ? 0xffffff : GOLD, 0.95);
+      sparks.fillPoints(points, true);
+    }
   }
 
   /** Snow thrown up when he leaves the ground, hits it, and comes down from the bounce. */
@@ -931,6 +1021,9 @@ export class RunScene extends Phaser.Scene {
         this.burst(worldX, tick, 10, 1.6, GOLD);
         this.cheer(tick);
         if (!this.reduceMotion) this.cameras.main.flash(140, 255, 236, 170);
+      } else if (e.type === "smash") {
+        this.burst(worldX + 60, tick, 14, 1.9);
+        if (!this.reduceMotion) this.cameras.main.shake(110, 0.005);
       } else if (e.type === "flake") {
         this.burst(worldX, tick, 4, 0.9, 0xe8f6ff);
       } else if (e.type === "milestone") {
@@ -1196,7 +1289,7 @@ export class RunScene extends Phaser.Scene {
 
   private drawEntry(entry: Entry, camX: number, p: Params, tick: number) {
     this.drawObstacle(entry.obstacle, camX, p, tick);
-    if (entry.flake) this.drawFlake(entry.flake, camX, p);
+    if (entry.flake && !this.takenFlakes.has(entry.flake.x)) this.drawFlake(entry.flake, camX, p);
   }
 
   private drawObstacle(o: Obstacle, camX: number, p: Params, tick: number) {
@@ -1208,7 +1301,10 @@ export class RunScene extends Phaser.Scene {
     if (o.kind === KIND.SPIKES || o.kind === KIND.BOULDER || o.kind === KIND.CREVASSE) {
       // 1:1 with the sim hitbox: the ball is as wide as its box, resting on the snow.
       const sizeUnits = Math.max(o.w, o.yTop);
-      if (hitMs > 0) this.drawBrokenBall(x, sizeUnits * this.scaleU, hitMs);
+      const smashedAt = this.smashed.get(o.x);
+      // With reduced motion the pieces are simply there, already at rest.
+      if (smashedAt !== undefined) this.drawBrokenBall(x, sizeUnits * this.scaleU, this.reduceMotion ? 60_000 : this.time.now - smashedAt + 1, SMASH_POWER);
+      else if (hitMs > 0) this.drawBrokenBall(x, sizeUnits * this.scaleU, hitMs);
       else this.drawSnowball(x, sizeUnits * this.scaleU, camX, sizeUnits, o.x);
       return;
     }
@@ -1249,10 +1345,16 @@ export class RunScene extends Phaser.Scene {
   }
 
   /** The ball Lofi ran into, burst into chunks that fly, drop and settle in the snow. */
-  private drawBrokenBall(cx: number, s: number, ms: number) {
+  private drawBrokenBall(cx: number, s: number, ms: number, power = 1) {
     const gfx = this.ground;
     if (!gfx) return;
     const age = ms / (1000 / 60);
+    if (power > 1 && age < 12) {
+      // A puff of powder where the ball was.
+      const k = age / 12;
+      gfx.fillStyle(0xffffff, 0.75 * (1 - k));
+      gfx.fillCircle(cx, this.groundY - s / 2, s * (0.6 + 0.75 * k));
+    }
     const floor = this.groundY + BALL_SINK - 2;
     gfx.fillStyle(0x1a3a5c, 0.16);
     gfx.fillEllipse(cx + s * 0.1, floor + 2, s * 1.3, s * 0.14);
@@ -1260,8 +1362,8 @@ export class RunScene extends Phaser.Scene {
       const top = floor - s / 2 + c.y;
       const rest = floor - c.r * 0.45;
       // A chunk stops where it lands.
-      const t = Math.min(age, c.landsAt);
-      const arc = snowArc(t, c.vx, c.vy);
+      const t = Math.min(age, c.landsAt * power);
+      const arc = snowArc(t, c.vx * power, c.vy * power);
       const x = cx + c.x + arc.x;
       const y = Math.min(rest, top - arc.y);
       const turn = c.turn + t * c.spin;
@@ -1294,10 +1396,12 @@ export class RunScene extends Phaser.Scene {
 
   private drawFlake(f: Flake, camX: number, p: Params) {
     if (!this.world) return;
-    const key = f.golden ? "flakeGold" : "flake";
+    const key = f.golden ? "star" : "flake";
     const img = this.pooled(this.flakePool, this.flakesUsed++, key);
     img.setPosition(this.sx(f.x, camX), this.groundY - f.y * this.scaleU);
-    const size = Math.max(22, p.flakeSize * this.scaleU * 1.3);
+    // The star's picture includes its glow, so the star itself is about 1.7 pickup boxes wide.
+    const pulse = f.golden && !this.reduceMotion ? 1 + 0.06 * Math.sin(this.time.now / 170) : 1;
+    const size = f.golden ? Math.max(52, p.flakeSize * this.scaleU * 2.7) * pulse : Math.max(22, p.flakeSize * this.scaleU * 1.3);
     img.setDisplaySize(size, size);
   }
 

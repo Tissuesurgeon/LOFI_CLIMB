@@ -5,13 +5,13 @@ CLAY Hackathon III, track "Build a mini-game featuring Lofi". Form: https://hack
 | Field | Required | Value |
 | --- | --- | --- |
 | Project title | yes | Lofi's Climb |
-| Description | yes | A free endless runner starring Lofi the Yeti. Jump snowballs, duck owls, chase near misses and a weekly challenge. Runs are deterministic, so Sui can replay a run's inputs and verify its score. Practice plays offline with no wallet. No wagering. |
+| Description | yes | A free endless runner starring Lofi the Yeti. Jump snowballs, duck owls, chase near misses and a weekly challenge. Runs are deterministic, so Sui can replay a run's inputs and verify its score. Anyone can set a challenge with a testnet prize locked in a Move contract: entry is free, false scores are removed by replay, and the contract pays the winners. Practice plays offline with no wallet. No wagering. |
 | Project logo (1:1, JPG or PNG) | yes | `apps/game/public/logo-1024.png` |
 | Public GitHub repository | yes | this repository (make it public before submitting) |
 | Demo video, 3 to 5 min | yes | record [demo-script.md](demo-script.md), upload to YouTube |
 | Website | optional | the Pages URL from [deploy.md](deploy.md) |
 | Additional documentation | optional | the README and this `docs/` folder |
-| Package ID | optional | the ranked-runs package once published; until then `0xf042adc801d24c4d93cdb7c21548ad277cd20c81ade4afccfc4bd23c198763b8` |
+| Package ID | optional | `packageId` in `deployments/testnet.json`, after `pnpm run deploy:contract` |
 
 Before submitting:
 

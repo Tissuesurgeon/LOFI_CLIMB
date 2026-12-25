@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Deploys the Worker and the Pages app. Skips when wrangler has no login.
+# The live deploy: Convex functions, then the page, both on Convex.
+# Needs `convex login` once. See docs/deploy.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if ! command -v wrangler >/dev/null && ! command -v pnpm >/dev/null; then
-  echo "deploy skipped: wrangler is not installed"
-  exit 0
-fi
-if ! pnpm exec wrangler whoami >/dev/null 2>&1; then
-  echo "deploy skipped: run wrangler login, then set the Worker secret SESSION_SECRET"
-  exit 0
-fi
-pnpm --filter server exec wrangler d1 migrations apply DB --remote
-pnpm --filter server exec wrangler deploy
-pnpm --filter game build
-pnpm exec wrangler pages deploy apps/game/dist --project-name lofi-climb
+# Node gives up on a connection after 0.25 s, which is too short on a slow line.
+export NODE_OPTIONS="${NODE_OPTIONS:-} --network-family-autoselection-attempt-timeout=5000"
+
+pnpm --filter @lofi/sim --filter @lofi/sdk build
+cd apps/server
+# Agrees to the live deploy: running this script is the decision.
+pnpm exec convex deploy --yes
+# Builds the page with the live address, then swaps it in all at once.
+# The reference pictures in art/ref are never shown, so they stay out.
+pnpm exec static-hosting upload --prod --dist ../game/dist \
+  --build-command "pnpm --dir ../.. --filter game build && rm -rf ../game/dist/art/ref"

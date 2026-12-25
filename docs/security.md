@@ -1,13 +1,31 @@
 # Security
 
-Sign-in uses a wallet signature. The server builds the message, stores a single-use nonce for 10 minutes, and checks the signature before it issues an HMAC session. A wrong signer, an expired nonce, a reused nonce, or a tampered session gets 401. The address comes from the session only.
+Testnet only. Testnet SUI has no value. The contract has not been audited: it needs that, and a redesign of the points under "Known limits", before it could hold anything of value.
 
-A player can set `referred_by` once, and never with their own code. Display names are short, unique, and checked against a small block list.
+## The prize
 
-A reported run is loaded from the chain. The transaction sender must be the signed-in address, and the package must be ours. The client does not get to send the altitude. Crew scores are written only for members.
+- The prize sits inside the challenge object on Sui. No admin function can reach it. It leaves in two ways only: `settle` pays the winners and returns unfilled places to the creator, or the creator calls `cancel` before the first try.
+- Anyone can call `settle` after checking ends, so a prize does not depend on our server.
+- The creator cannot enter. Each try gets its own random course, so inputs cannot be copied between players. A try must be saved within 10 minutes of starting, and no sooner than the run takes to play.
+- A saved score is a claim with its inputs. `remove_false` replays it. A false one is removed and its player is barred from that challenge. A true one cannot be removed. Every removal leaves at least 30 more minutes of checking.
 
-`climb` is not public. Tests call a test-only function. Abort paths after the draw do the same writes, so a caller cannot cheaply filter one outcome by gas.
+## The server
 
-CORS allows only the configured origins. Share previews escape stored names. Mutating routes are rate limited. The game asks the player's own wallet to sign. It does not contain a sponsor key or a player key.
+- The chain is the truth. Convex keeps a copy that can be rebuilt. A wrong copy can show a wrong board, but it cannot move a prize.
+- The checker holds one key, as a Convex secret. It has no special rights: it pays gas for `remove_false`, `relist` and `settle`, which anyone may call. Losing it costs the coins in that wallet.
+- The public `refresh` action takes only a transaction digest, reads that transaction from the chain itself, and is rate limited.
 
-A testnet reset invalidates the published ids in `deployments/testnet.json`. Republish and run `scripts/sync-env.ts` after that. Do not point this build at any other network.
+## Sign-in
+
+Only needed to pick a display name. The server makes a message with a single-use code that lasts a few minutes. A reused or expired code, or another wallet's signature, is refused. Sessions last a week and only their hash is stored.
+
+## The page
+
+The game asks the player's own wallet to sign. It holds no key. An unsaved prize run is kept in the browser's storage: changing it there only makes a false claim, which the replay catches.
+
+## Known limits
+
+- **Bots.** The replay proves a run follows the rules, not that a person played it.
+- **Several wallets.** One person can enter with more than one.
+- **Spam.** A false score costs little to send and up to about 1.2 testnet SUI to remove. If the checker wallet runs dry and nobody else steps in, a false score could be paid.
+- **Titles.** Anyone can write one. They are shown as plain text, and the owner can hide them.

@@ -14,7 +14,7 @@ You are building **Lofi's Jump**, a free Chrome-dino-style endless runner starri
   - `packages/sim/`: `@lofi/sim`, the deterministic simulation (pure TS, integer-only). Used by the game, the server, tests and the Move test-vector generator.
   - `packages/sdk/`: `@lofi/sdk`, tx builders, input-log codec, reads, event types.
   - `apps/game/`: Vite + React (UI) + Phaser 3 (rendering only). PWA.
-  - `apps/server/`: Cloudflare Workers + Hono + D1 + Cron.
+  - `apps/server/`: Convex (functions, database, crons). Convex also hosts the page (static-hosting component).
 - Chain: Sui testnet only, `@mysten/sui`, fullnode `https://fullnode.testnet.sui.io:443`.
 - Wallet: dApp Kit (`@mysten/dapp-kit-react` + `@mysten/dapp-kit-core`, `createDAppKit({ networks: ['testnet'] })`). Slush web wallet is built in; extension and Slush in-app browser via the Wallet Standard. Phones without a wallet: **Open in Slush** (`https://my.slush.app/browse/<game URL>`). Players pay their own gas. No sponsorship.
 - Sign-in: signed personal message over a single-use server nonce, HMAC session. Address = identity.
@@ -25,12 +25,12 @@ You are building **Lofi's Jump**, a free Chrome-dino-style endless runner starri
 2. **One parameter table** (`packages/sim/src/params.ts`) mirrors `GameConfig` on chain. Changing a constant means changing both, regenerating golden vectors and re-running Move tests.
 3. **RNG:** xorshift64 (13, 7, 17) seeded from the Run seed (if 0, use a fixed non-zero constant). Only xor and shifts, so TS (`BigInt` masked to 64 bits) and Move agree. VERIFY Move shift semantics in a unit test.
 4. **Input log:** events are `(delta_ticks << 2 | action)` as LEB128 varints. Actions: 0 jump down, 1 jump up, 2 duck down, 3 duck up. Inputs apply at the start of their tick.
-5. The run ends at the first collision. Points are computed only by the sim. The Move verifier must produce identical points and counters for the same seed, modifier and log. Golden vectors and fuzz tests enforce it.
+5. The run ends at the first collision, except with a snowball while the golden ice star's power is on (900 ticks after a pickup): that smashes it. Owls always end the run. Points are computed only by the sim. The Move verifier must produce identical points and counters for the same seed, modifier and log. Golden vectors and fuzz tests enforce it.
 6. Starting parameters (tunable, design values): 100 units = 1 m; Lofi hitbox 120 wide × 320 tall (180 ducking); v = min(10 + floor(x / 20_000), 16) units per tick; jumpV 32; gravity 4, 2 while jump held (max 10 ticks), 8 fast fall; minGap = v × 40 ticks, gap in [minGap, 2 × minGap).
 7. Obstacles: ice spikes (h 80–120, w 80–240), snow boulder (170 × 170, from 200 m), owls low (40–180 above trail, from 400 m), mid (200–330), high (340–470, from 600 m), crevasse (gap 120–240, from 300 m; dying if grounded over the gap), snowflakes (60–260 up; golden 1 in 25).
 
 ## Points (verified by the replay)
-- Distance 1 point per metre. Clears: spikes or boulder 10, owl 15, crevasse 20. Near miss (clearance ≤ 12 units at any overlapping tick): 50 × combo, combo 1–4, reset by an ordinary clear. Snowflake 5, golden 50.
+- Distance 1 point per metre. Clears: spikes or boulder 10, owl 15, crevasse 20. Near miss (clearance ≤ 12 units at any overlapping tick): 50 × combo, combo 1–4, reset by an ordinary clear. Snowflake 5, golden ice star 50 (and 15 s of snowball smashing).
 - Weekly score = best verified ranked run of the week + 500 if the week's objective was met in any verified ranked run.
 
 ## Weekly rules
@@ -48,7 +48,7 @@ You are building **Lofi's Jump**, a free Chrome-dino-style endless runner starri
 3. Profile and Run are `key`-only (soulbound, not transferable). Gear is cosmetic only.
 4. Safe batching: `submit_run` + claims + `start_ranked` (last) in one PTB is the one-approval "Run again".
 5. Gas: computation is capped at 5,000,000 units per transaction (Sui docs). Measure replay cost; never assume. Use `verify_chunk` checkpoints if a run exceeds `max_ticks_per_tx`.
-6. No secrets or keys in app code. Test keys only in `.env.local` and fixtures. No mainnet, no prizes, no paid items.
+6. No secrets or keys in app code. Test keys only in `.env.local` and fixtures. The only key the server holds is the score checker's, a Convex secret with no special rights. No mainnet, no paid items. Prizes: creator-funded testnet prizes, free entry, no wagering.
 
 ## Visual spec (reproduce `docs/art/runner-gameplay-mockup.jpg` faithfully)
 - Layout: a white **top bar** 40 px tall (like the mockup's browser toolbar) with a **Connect Slush** pill at the right (x 91–97.5%; white fill, 1 px grey border #C3C8CC, ink text, rounded). Below it the **game area** (16:9 on desktop, letterboxed in sky colour). All positions below are % of the game area.

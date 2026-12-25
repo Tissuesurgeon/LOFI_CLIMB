@@ -11,7 +11,11 @@ export type RunEvent =
   | { type: "land" }
   | { type: "nearMiss"; combo: number; points: number }
   | { type: "flake"; golden: boolean; points: number }
-  | { type: "clear"; kind: ClearKind; points: number }
+  | { type: "clear"; kind: ClearKind; points: number; smashed?: boolean }
+  /** Lofi ran through a snowball with the ice star's power. Its points come with the clear. */
+  | { type: "smash" }
+  /** The ice star's power ran out. */
+  | { type: "powerEnd" }
   | { type: "milestone"; m: number }
   | { type: "speedUp" }
   | { type: "crash" };
@@ -28,6 +32,13 @@ export interface Probe {
   nearMisses: number;
   snowflakes: number;
   golden: number;
+  smashed: boolean;
+  powered: boolean;
+}
+
+/** Ticks of the ice star's power still to run. */
+export function powerLeft(s: State): number {
+  return s.alive ? Math.max(0, s.powerUntil - s.tick) : 0;
 }
 
 export function probeOf(s: State): Probe {
@@ -43,6 +54,8 @@ export function probeOf(s: State): Probe {
     nearMisses: c.nearMisses,
     snowflakes: c.snowflakes,
     golden: c.golden,
+    smashed: s.smashed,
+    powered: powerLeft(s) > 0,
   };
 }
 
@@ -53,10 +66,12 @@ export function diffEvents(prev: Probe, next: State, p: Params): RunEvent[] {
   const c = next.counters;
   if (!prev.airborne && next.airborne) out.push({ type: "jump" });
   if (prev.airborne && !next.airborne && next.alive) out.push({ type: "land" });
+  if (!prev.smashed && next.smashed) out.push({ type: "smash" });
+  const smashed = prev.smashed ? { smashed: true } : {};
   if (c.spikes > prev.spikes || c.crevasses > prev.crevasses) {
-    out.push({ type: "clear", kind: "small", points: c.spikes > prev.spikes ? p.pointsSpikes : p.pointsCrevasse });
+    out.push({ type: "clear", kind: "small", points: c.spikes > prev.spikes ? p.pointsSpikes : p.pointsCrevasse, ...smashed });
   }
-  if (c.boulders > prev.boulders) out.push({ type: "clear", kind: "big", points: p.pointsBoulder });
+  if (c.boulders > prev.boulders) out.push({ type: "clear", kind: "big", points: p.pointsBoulder, ...smashed });
   if (c.owls > prev.owls) out.push({ type: "clear", kind: "owl", points: p.pointsOwl });
   if (c.nearMisses > prev.nearMisses) {
     const combo = Math.min(next.nearStreak, p.comboMax);
@@ -73,6 +88,7 @@ export function diffEvents(prev: Probe, next: State, p: Params): RunEvent[] {
   if (next.alive && speedAt(next.x, p) > speedAt(prev.x, p) && speedAt(prev.x, p) > p.v0) {
     out.push({ type: "speedUp" });
   }
+  if (prev.powered && next.alive && powerLeft(next) === 0) out.push({ type: "powerEnd" });
   if (prev.alive && !next.alive) out.push({ type: "crash" });
   return out;
 }
@@ -81,11 +97,11 @@ export function diffEvents(prev: Probe, next: State, p: Params): RunEvent[] {
 export function popText(e: RunEvent): string | null {
   switch (e.type) {
     case "clear":
-      return `+${e.points}`;
+      return e.smashed ? `+${e.points} smash!` : `+${e.points}`;
     case "nearMiss":
       return e.combo > 1 ? `+${e.points} near miss x${e.combo}` : `+${e.points} near miss`;
     case "flake":
-      return e.golden ? `+${e.points} golden!` : `+${e.points}`;
+      return e.golden ? `+${e.points} ice star!` : `+${e.points}`;
     case "milestone":
       return `${e.m.toLocaleString()} m`;
     default:

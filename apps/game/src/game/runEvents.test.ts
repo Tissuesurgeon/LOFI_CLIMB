@@ -49,6 +49,25 @@ describe("runEvents", () => {
     expect(events).toEqual([{ type: "nearMiss", combo: p.comboMax, points: p.pointsNearMiss * p.comboMax }]);
   });
 
+  it("reports a smash once, marks its clear, and says when the power ends", () => {
+    const powered = base();
+    powered.powerUntil = 900;
+    expect(after(powered, (s) => (s.smashed = true))).toEqual([{ type: "smash" }]);
+    const inside = cloneState(powered);
+    inside.smashed = true;
+    expect(after(inside, () => undefined)).toEqual([]);
+    const clear = after(inside, (s) => {
+      s.smashed = false;
+      s.counters.boulders += 1;
+    });
+    expect(clear).toEqual([{ type: "clear", kind: "big", points: p.pointsBoulder, smashed: true }]);
+    expect(popText(clear[0]!)).toBe(`+${p.pointsBoulder} smash!`);
+    expect(after(powered, (s) => (s.tick = 899))).toEqual([]);
+    expect(after(powered, (s) => (s.tick = 900))).toEqual([{ type: "powerEnd" }]);
+    // A crash ends the run, not the power.
+    expect(after(powered, (s) => Object.assign(s, { tick: 900, alive: false }))).toEqual([{ type: "crash" }]);
+  });
+
   it("tells golden flakes apart", () => {
     expect(after(base(), (s) => (s.counters.snowflakes += 1))).toEqual([{ type: "flake", golden: false, points: p.pointsFlake }]);
     const golden = after(base(), (s) => {
@@ -82,7 +101,7 @@ describe("runEvents", () => {
 
   it("writes short pop text", () => {
     expect(popText({ type: "nearMiss", combo: 3, points: 150 })).toBe("+150 near miss x3");
-    expect(popText({ type: "flake", golden: true, points: 50 })).toBe("+50 golden!");
+    expect(popText({ type: "flake", golden: true, points: 50 })).toBe("+50 ice star!");
     expect(popText({ type: "jump" })).toBeNull();
   });
 });

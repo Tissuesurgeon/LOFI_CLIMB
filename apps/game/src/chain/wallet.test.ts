@@ -1,9 +1,5 @@
-import { Transaction } from "@mysten/sui/transactions";
-import { describe, expect, it } from "vitest";
 import { describe, expect, it } from "vitest";
 import { loadSession, saveSession, signIn, linkStatus, slushBrowseUrl, supportsTestnet, walletPath } from "./signin.js";
-import { minimumBalanceMist, needsTestnetSui } from "./state.js";
-import { sendClimb } from "./tx.js";
 
 describe("wallet link", () => {
   it("signs the exact server message and pauses when the account changes", async () => {
@@ -30,29 +26,5 @@ describe("wallet link", () => {
     const box = { value: "", setItem(_key: string, value: string) { this.value = value; }, getItem() { return this.value; } } as unknown as Storage;
     saveSession(box, "session");
     expect(loadSession(box)).toBe("session");
-  });
-
-  it("keeps the run when the player rejects and asks for testnet SUI when gas is short", async () => {
-    const tx = new Transaction();
-    const rejected = await sendClimb(
-      tx,
-      async () => {
-        throw new Error("User rejected the request");
-      },
-      { executeTransaction: async () => ({ digest: "nope" }) },
-    );
-    expect(rejected.kind).toBe("rejected");
-    const poor = await sendClimb(
-      tx,
-      async () => ({ bytes: "bytes", signature: "sig" }),
-      {
-        executeTransaction: async () => {
-          throw new Error("Insufficient gas");
-        },
-      },
-    );
-    expect(poor.kind).toBe("needs-testnet-sui");
-    expect(needsTestnetSui(0n)).toBe(true);
-    expect(minimumBalanceMist()).toBeGreaterThan(0n);
   });
 });

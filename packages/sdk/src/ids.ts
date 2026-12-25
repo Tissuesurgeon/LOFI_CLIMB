@@ -1,41 +1,30 @@
-/** Public deployment ids. Passed in, so this module stays free of Node APIs. */
+/** Public ids of the published package. Passed in, so this module stays free of Node APIs. */
 export interface Deployment {
-  network: "testnet";
   packageId: string;
-  gameConfigId: string;
-  leaderboardId: string;
-  registryId: string;
-  badgeArtId: string;
+  /** The shared `game::Game`: the rules table and the pause switch. */
+  gameId: string;
   adminCapId?: string;
-  publisherId?: string;
   upgradeCapId?: string;
   publishedAt?: string;
+  /** Checkpoint of the publish: no event of ours is older. */
+  checkpoint?: string;
 }
+
+const ID = /^0x[0-9a-f]{64}$/;
 
 export function loadDeployment(json: unknown): Deployment {
   if (!json || typeof json !== "object") throw new Error("deployment json is missing");
   const record = json as Record<string, unknown>;
-  const required = ["packageId", "gameConfigId", "leaderboardId", "registryId", "badgeArtId"] as const;
-  for (const key of required) {
-    if (typeof record[key] !== "string" || record[key] === "") {
-      throw new Error(`deployment is missing ${key}`);
-    }
+  const text = (key: string) => (typeof record[key] === "string" && record[key] !== "" ? (record[key] as string) : undefined);
+  for (const key of ["packageId", "gameId"]) {
+    if (!ID.test(text(key) ?? "")) throw new Error(`deployment is missing ${key}`);
   }
-  if (record.network !== "testnet") throw new Error("deployment network must be testnet");
   return {
-    network: "testnet",
-    packageId: record.packageId as string,
-    gameConfigId: record.gameConfigId as string,
-    leaderboardId: record.leaderboardId as string,
-    registryId: record.registryId as string,
-    badgeArtId: record.badgeArtId as string,
-    adminCapId: optionalString(record.adminCapId),
-    publisherId: optionalString(record.publisherId),
-    upgradeCapId: optionalString(record.upgradeCapId),
-    publishedAt: optionalString(record.publishedAt),
+    packageId: text("packageId")!,
+    gameId: text("gameId")!,
+    adminCapId: text("adminCapId"),
+    upgradeCapId: text("upgradeCapId"),
+    publishedAt: text("publishedAt"),
+    checkpoint: text("checkpoint"),
   };
-}
-
-function optionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
 }

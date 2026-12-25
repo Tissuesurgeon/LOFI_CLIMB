@@ -1,6 +1,6 @@
 import { weekOf } from "@lofi/sim";
 import Phaser from "phaser";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Device, HapticKind } from "./device/types.js";
 import { GameAudio } from "./game/audio.js";
 import {
@@ -14,7 +14,7 @@ import {
   type DailyRecord,
 } from "./game/daily.js";
 import { GhostRunner } from "./game/ghost.js";
-import { hitstopMs } from "./game/hitstop.js";
+import { HITSTOP_BASE_MS, hitstopMs } from "./game/hitstop.js";
 import { InputQueue } from "./game/inputQueue.js";
 import { RunScene } from "./game/RunScene.js";
 import {
@@ -23,12 +23,15 @@ import {
   parseRuns,
   PRACTICE_BEST_KEY,
   PRACTICE_GHOST_KEY,
+  RULES,
   rememberRun,
   RUNS_KEY,
   seedStoredRuns,
   weekBoard,
   snapshotOf,
+  runEnded,
   startPractice,
+  startPrize,
   tickPractice,
   type PracticeGhost,
   type PracticeRun,
@@ -48,20 +51,30 @@ import {
 } from "./game/settings.js";
 import { t } from "./i18n/index.js";
 import { Board } from "./screens/Board.js";
+import { PrizeBoundary } from "./screens/PrizeBoundary.js";
 import { GameShell } from "./screens/GameShell.js";
 import { Hud, type Pop } from "./screens/Hud.js";
 import { Countdown, PauseCard } from "./screens/PauseCard.js";
 import { RunOver } from "./screens/RunOver.js";
 import { Settings } from "./screens/Settings.js";
+import { LoadingCard } from "./screens/LoadingCard.js";
 import { StartScreen } from "./screens/StartScreen.js";
 import { WalletButton } from "./screens/WalletButton.js";
 import { shareDaily, sharePractice } from "./social/share.js";
 import { readLaunchParams } from "./social/params.js";
+import { parsePending, PRIZE_TRY_KEY, rulesOf, type PrizeTry } from "./prize/prizeRun.js";
+import type { PrizeScreen } from "./prize/PrizeLayer.js";
 import { decodeRace, raceCodeFromHash, raceUrl, type Rival } from "./social/raceLink.js";
 
 type Mode = "start" | "play" | "over";
-/** A practice run on a fresh course, or the day's shared course. */
-type RunKind = "practice" | "daily";
+/** A practice run on a fresh course, the day's shared course, or a try at a prize challenge. */
+type RunKind = "practice" | "daily" | "prize";
+
+const PrizeLayer = lazy(() => import("./prize/PrizeLayer.js"));
+/** Without a server address and a published contract the game is practice only. */
+const HAS_PRIZES = Boolean(import.meta.env.VITE_CONVEX_URL && import.meta.env.VITE_PRIZES);
+/** A shared challenge link (`?challenge=0x...`). */
+const CHALLENGE_LAUNCH = HAS_PRIZES && typeof window !== "undefined" ? readLaunchParams(window.location.search).challenge : undefined;
 
 // Capture before App's mount effect strips launch params from the URL.
 const DEMO =
@@ -97,6 +110,8 @@ function hapticFor(e: RunEvent): HapticKind | null {
       return "nearMiss";
     case "flake":
       return e.golden ? "golden" : "flake";
+    case "smash":
+      return "smash";
     case "milestone":
       return "milestone";
     case "crash":
@@ -109,12 +124,14 @@ function hapticFor(e: RunEvent): HapticKind | null {
 function toneFor(e: RunEvent): Pop["tone"] {
   if (e.type === "nearMiss") return "near";
   if (e.type === "flake" && e.golden) return "gold";
+  if (e.type === "clear" && e.smashed) return "gold";
   if (e.type === "milestone") return "milestone";
   return "plain";
 }
 
 function tipText(key: TipKey, touch: boolean): string {
   if (key === "big") return t("tipBig");
+  if (key === "star") return t("tipStar");
   if (key === "owlLow") return t("tipOwlLow");
   if (key === "owlMid") return touch ? t("tipOwlMidTouch") : t("tipOwlMidKeys");
   return t("tipOwlHigh");
@@ -161,6 +178,14 @@ export function App(props: { device: Device }) {
   const [shareNote, setShareNote] = useState<string | null>(null);
   // Replaying the friend's run is the check on its score, so do it once, up front.
   const [rival] = useState<Rival | null>(() => (RACE_CODE ? decodeRace(RACE_CODE) : null));
+  /** The open prize screen, if any. */
+  const [prize, setPrize] = useState<PrizeScreen | null>(CHALLENGE_LAUNCH ? { kind: "challenge", id: CHALLENGE_LAUNCH } : null);
+  const attemptRef = useRef<PrizeTry | null>(null);
+  /** Art still loading: a run asked for now starts when it is in, so nobody runs on an empty screen. */
+  const artReadyRef = useRef(false);
+  const waitingRunRef = useRef<(() => void) | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [artLoaded, setArtLoaded] = useState(0);
   const [racing, setRacing] = useState(false);
   const racingRef = useRef(false);
   const lastGhostRef = useRef<PracticeGhost | null>(null);
@@ -205,7 +230,8 @@ export function App(props: { device: Device }) {
       if (ghostRaw) {
         try {
           ghost = JSON.parse(ghostRaw) as PracticeGhost;
-          setGhost(ghost);
+          // A run recorded under older rules would replay differently, so it cannot be raced.
+          if (ghost?.rules === RULES) setGhost(ghost);
         } catch {
           ghost = null;
         }
@@ -221,12 +247,20 @@ export function App(props: { device: Device }) {
       void device.storage.set(RUNS_KEY, JSON.stringify(seeded));
     });
     const params = new URLSearchParams(window.location.search);
-    readLaunchParams(window.location.search);
     const keep = new URLSearchParams();
     if (params.has("demo")) keep.set("demo", params.get("demo") || "1");
     if (params.has("seed")) keep.set("seed", params.get("seed") || "");
     const qs = keep.toString();
     history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
+  }, [device]);
+
+  // A finished try that was not saved yet comes back after a reload.
+  useEffect(() => {
+    if (!HAS_PRIZES) return;
+    void device.storage.get(PRIZE_TRY_KEY).then((raw) => {
+      const pending = parsePending(raw, Date.now());
+      if (pending) setPrize({ kind: "over", attempt: pending });
+    });
   }, [device]);
 
   useEffect(() => {
@@ -294,6 +328,14 @@ export function App(props: { device: Device }) {
       sceneRef.current = scene;
       scene.setReduceMotion(settingsRef.current.reduceMotion);
       scene.bind({
+        onArt: setArtLoaded,
+        onReady: () => {
+          artReadyRef.current = true;
+          setWaiting(false);
+          const start = waitingRunRef.current;
+          waitingRunRef.current = null;
+          start?.();
+        },
         onJumpDown: () => queueRef.current.pressJump(),
         onJumpUp: () => queueRef.current.releaseJump(),
         onDuckDown: () => queueRef.current.pressDuck(),
@@ -302,6 +344,7 @@ export function App(props: { device: Device }) {
     });
     return () => {
       game.destroy(true);
+      artReadyRef.current = false;
       gameRef.current = null;
       sceneRef.current = null;
     };
@@ -316,6 +359,8 @@ export function App(props: { device: Device }) {
     let nearCombo = 0;
     for (const e of events) {
       if (e.type === "nearMiss") nearCombo = Math.max(nearCombo, e.combo);
+      if (e.type === "flake" && e.golden) showTip("star");
+      if (e.type === "smash") freezeUntilRef.current = performance.now() + HITSTOP_BASE_MS;
       audio?.play(e);
       const kind = hapticFor(e);
       if (kind) haptic(kind);
@@ -351,7 +396,12 @@ export function App(props: { device: Device }) {
   function checkTips(run: PracticeRun) {
     if (run.sim.state.tick % 6 !== 0) return;
     const key = dueTip(run, tipsSeenRef.current);
-    if (!key) return;
+    if (key) showTip(key);
+  }
+
+  /** Shows a tip once ever. */
+  function showTip(key: TipKey) {
+    if (tipsSeenRef.current.has(key)) return;
     tipsSeenRef.current.add(key);
     void device.storage.set(TIPS_KEY, JSON.stringify([...tipsSeenRef.current]));
     setTip(tipText(key, touchRef.current));
@@ -408,7 +458,7 @@ export function App(props: { device: Device }) {
       last = now;
       acc += dt;
       if (!run || !scene) return;
-      if (!run.sim.state.alive) {
+      if (runEnded(run)) {
         scene.paint(run, snapshotOf(run), null, ghostRunRef.current);
         return;
       }
@@ -416,7 +466,7 @@ export function App(props: { device: Device }) {
       if (import.meta.env.DEV) (window as unknown as { __lofiRun?: unknown }).__lofiRun = run;
       const events: RunEvent[] = [];
       let steps = 0;
-      while (acc >= TICK_MS && steps < 5 && run.sim.state.alive) {
+      while (acc >= TICK_MS && steps < 5 && !runEnded(run)) {
         prevPosRef.current = { x: run.sim.state.x, y: run.sim.state.y };
         events.push(...tickPractice(run, queueRef.current.drain(run.sim.state.airborne)));
         ghostRunRef.current?.advanceTo(run.sim.state.tick);
@@ -431,22 +481,47 @@ export function App(props: { device: Device }) {
       const prev = prevPosRef.current;
       scene.paint(run, next, { prevX: prev.x, prevY: prev.y, alpha: acc / TICK_MS }, ghostRunRef.current);
       if (events.length > 0) handleEvents(events, run);
-      if (!passedBestRef.current && best > 0 && next.alive && next.points > best) {
+      if (kindRef.current !== "prize" && !passedBestRef.current && best > 0 && next.alive && next.points > best) {
         passedBestRef.current = true;
         scene.cheer(next.tick);
       }
       if (next.alive) checkTips(run);
-      if (!next.alive) {
+      if (runEnded(run)) {
         if (overAtRef.current !== 0) return;
         overAtRef.current = Date.now();
         audioRef.current?.stopMusic();
         const finished = finishPractice(run);
+        const attempt = attemptRef.current;
+        if (kindRef.current === "prize" && attempt) {
+          const c = finished.result.counters;
+          const done: PrizeTry = {
+            ...attempt,
+            run: {
+              points: finished.result.points,
+              ticks: finished.result.ticks,
+              distanceM: finished.result.distanceM,
+              nearMisses: c.nearMisses,
+              snowflakes: c.snowflakes,
+              obstacles: c.spikes + c.boulders + c.owls + c.crevasses,
+              logHex: finished.logHex,
+            },
+          };
+          attemptRef.current = done;
+          void device.storage.set(PRIZE_TRY_KEY, JSON.stringify(done));
+          setSnap(next);
+          setTip(null);
+          setMode("over");
+          setPrize({ kind: "over", attempt: done });
+          return;
+        }
         lastGhostRef.current = finished.ghost;
         const isBest = finished.result.points > best;
         if (isBest) {
           setBest(finished.result.points);
           void device.storage.set(PRACTICE_BEST_KEY, String(finished.result.points));
-          // The ghost is always the best run, so "Race your best" means it.
+        }
+        // The ghost is the best run that can still be replayed, so "Race your best" means it.
+        if (isBest || finished.result.points > (ghostRef.current?.points ?? 0)) {
           setGhost(finished.ghost);
           void device.storage.set(PRACTICE_GHOST_KEY, JSON.stringify(finished.ghost));
         }
@@ -524,9 +599,19 @@ export function App(props: { device: Device }) {
   const ghostRef = useRef(ghost);
   ghostRef.current = ghost;
   const overlayOpenRef = useRef(false);
-  overlayOpenRef.current = boardOpen || settingsOpen;
+  overlayOpenRef.current = boardOpen || settingsOpen || prize !== null;
 
-  function beginRun(seed?: bigint, nextKind: RunKind = "practice", friend?: PracticeGhost) {
+  function beginRun(seed?: bigint, nextKind: RunKind = "practice", friend?: PracticeGhost, attempt?: PrizeTry) {
+    if (!artReadyRef.current) {
+      // The first request wins: a stray key must not replace a prize try that was already started.
+      if (waitingRunRef.current) return;
+      waitingRunRef.current = () => beginRunRef.current(seed, nextKind, friend, attempt);
+      setWaiting(true);
+      // Sound may only be unlocked by the tap itself.
+      audioRef.current?.unlock();
+      return;
+    }
+    attemptRef.current = attempt ?? null;
     overAtRef.current = 0;
     passedBestRef.current = false;
     freezeUntilRef.current = 0;
@@ -545,11 +630,16 @@ export function App(props: { device: Device }) {
     const wanted = seed ?? seedFromLocation();
     const current = runRef.current;
     const reuse =
+      !attempt &&
       current !== null &&
       current.sim.state.alive &&
       current.sim.state.tick === 0 &&
       (wanted === undefined || current.seed === wanted);
-    const run = reuse ? current : startPractice(bestRef.current, wanted);
+    const run = attempt
+      ? startPrize(BigInt(attempt.seed), attempt.modifier, rulesOf(attempt))
+      : reuse
+        ? current
+        : startPractice(bestRef.current, wanted);
     runRef.current = run;
     prevPosRef.current = { x: run.sim.state.x, y: run.sim.state.y };
     // On the daily climb, race today's best try; otherwise the best run if it was on this course.
@@ -557,7 +647,7 @@ export function App(props: { device: Device }) {
     const saved =
       friend ??
       (nextKind === "daily" && todays && todays.day === dayOf(Date.now()) && todays.ghost ? todays.ghost : ghostRef.current);
-    ghostRunRef.current = saved && saved.seed === run.seed.toString() ? GhostRunner.from(saved) : null;
+    ghostRunRef.current = !attempt && saved && saved.seed === run.seed.toString() ? GhostRunner.from(saved) : null;
     sceneRef.current?.setGhostLabel(friend ? "FRIEND" : "BEST");
     if (DEMO) setPops([DEMO_POP]);
     setSnap(snapshotOf(run));
@@ -589,10 +679,30 @@ export function App(props: { device: Device }) {
 
   /** Run again on the same kind of course. Too soon after the crash, a stray tap does nothing. */
   function restart() {
+    // Every prize try is started on chain, so none begins from a key or a tap.
+    if (kindRef.current === "prize") return;
     if (modeRef.current === "over" && Date.now() - overAtRef.current < RESTART_GUARD_MS) return;
     if (racingRef.current) beginRace();
     else if (kindRef.current === "daily") beginDaily();
     else beginRun();
+  }
+
+  /** Back to the start screen, with the week's practice course again. */
+  function leavePrizeRun() {
+    if (kindRef.current !== "prize") return;
+    attemptRef.current = null;
+    kindRef.current = "practice";
+    setKind("practice");
+    runRef.current = null;
+    ghostRunRef.current = null;
+    overAtRef.current = 0;
+    setSnap(null);
+    setMode("start");
+  }
+
+  function onPrizeScreen(next: PrizeScreen) {
+    leavePrizeRun();
+    setPrize(next);
   }
 
   function raceBest() {
@@ -658,6 +768,8 @@ export function App(props: { device: Device }) {
         if (event.code === "Escape") {
           setBoardOpen(false);
           setSettingsOpen(false);
+          // An unsaved score is only left on purpose, with its own button.
+          setPrize((open) => (open?.kind === "over" ? open : null));
         }
         return;
       }
@@ -764,8 +876,9 @@ export function App(props: { device: Device }) {
   const hud = snap ? (
     <Hud
       snap={snap}
-      best={best}
-      practice
+      best={kind === "prize" ? (attemptRef.current?.toBeat ?? 0) : best}
+      practice={kind !== "prize"}
+      prize={kind === "prize" && attemptRef.current ? { title: attemptRef.current.title, toBeat: attemptRef.current.toBeat } : null}
       runCount={weekRuns.length}
       showHint={playing && runRef.current !== null && runRef.current.jumpCount < 5 && tip === null}
       touch={touch}
@@ -807,7 +920,8 @@ export function App(props: { device: Device }) {
       overlay={
         <>
           {mode === "start" || mode === "play" || mode === "over" ? hud : null}
-          {mode === "start" && !boardOpen && !settingsOpen ? (
+          {waiting ? <LoadingCard loaded={artLoaded} /> : null}
+          {mode === "start" && !waiting && !boardOpen && !settingsOpen && !prize ? (
             <StartScreen
               onPlay={() => beginRun()}
               onDaily={beginDaily}
@@ -819,13 +933,38 @@ export function App(props: { device: Device }) {
               onRace={beginRace}
               raceBroken={RACE_CODE !== null && rival === null}
               onSettings={() => setSettingsOpen(true)}
+              onPrizes={HAS_PRIZES ? () => setPrize({ kind: "list" }) : undefined}
             />
           ) : null}
+          {prize && (prize.kind !== "over" || mode !== "over" || cardReady) ? (
+            <PrizeBoundary offline={offline} onClose={() => setPrize(null)}>
+              <Suspense fallback={null}>
+                <PrizeLayer
+                  screen={prize}
+                  onScreen={onPrizeScreen}
+                  onClose={() => setPrize(null)}
+                  onStart={(attempt) => {
+                    setPrize(null);
+                    beginRun(BigInt(attempt.seed), "prize", undefined, attempt);
+                  }}
+                  onSettled={() => void device.storage.set(PRIZE_TRY_KEY, "")}
+                  share={device.share.bind(device)}
+                  openExternal={device.openExternal.bind(device)}
+                  still={settings.reduceMotion}
+                />
+              </Suspense>
+            </PrizeBoundary>
+          ) : null}
           {mode === "play" && paused && !settingsOpen ? (
-            <PauseCard onResume={resume} onSettings={() => setSettingsOpen(true)} touch={touch} />
+            <PauseCard
+              onResume={resume}
+              onSettings={() => setSettingsOpen(true)}
+              touch={touch}
+              note={kind === "prize" ? t("prizePauseNote") : null}
+            />
           ) : null}
           {mode === "play" && countdown > 0 ? <Countdown value={countdown} /> : null}
-          {mode === "over" && cardReady && snap && !settingsOpen ? (
+          {mode === "over" && kind !== "prize" && cardReady && snap && !settingsOpen ? (
             <RunOver
               snap={snap}
               best={best}

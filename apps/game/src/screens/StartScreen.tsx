@@ -18,6 +18,8 @@ export function StartScreen(props: {
   onRace?: () => void;
   /** A race link was opened but did not decode or replay. */
   raceBroken?: boolean;
+  /** Left out when this build has no server. */
+  onPrizes?: () => void;
 }) {
   const rival = props.rival ?? null;
   if (rival && props.onRace) {
@@ -69,7 +71,14 @@ export function StartScreen(props: {
         </dl>
       ) : null}
       {props.dailyFirst ? dailyButton : playButton}
-      {props.dailyFirst ? playButton : dailyButton}
+      <div className="run-over-row">
+        {props.dailyFirst ? playButton : dailyButton}
+        {props.onPrizes ? (
+          <button type="button" className="secondary-btn" onClick={props.onPrizes}>
+            {t("prizeTitle")}
+          </button>
+        ) : null}
+      </div>
       <button type="button" className="link-btn" onClick={props.onSettings}>
         {t("settings")}
       </button>

@@ -423,6 +423,16 @@ ul {
   background: linear-gradient(#c5f5cd, #56c46d);
 }
 
+.meter-power .meter-track > span {
+  background: linear-gradient(var(--gold-hi), #f2a81d);
+}
+
+.meter-power .icon {
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: -0.25em;
+}
+
 .meter-text {
   margin-top: 5px;
   font-size: var(--t-m);
@@ -767,6 +777,11 @@ ul {
   margin-top: 4px;
   color: var(--ink-soft);
   line-height: 1.35;
+}
+
+.start-panel .load-track {
+  width: 100%;
+  margin: 14px 0 6px;
 }
 
 .start-panel .start-rival-broken {
@@ -1221,6 +1236,314 @@ ul {
   font-size: var(--t-s);
 }
 
+/* ------------------------------------------------------ prize challenges */
+
+.tabs-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.tabs button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--snow);
+  color: var(--ink);
+}
+
+.challenge-title-long {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 19px;
+}
+
+.prize-tag {
+  background: var(--gold-hi);
+}
+
+.prize-panel > :is(.primary-btn, .run-over-row, .prize-name, .prize-name-form),
+.prize-form > .primary-btn {
+  flex: none;
+}
+
+.prize-quiet {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+
+.prize-quiet .icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+
+.prize-waiting {
+  padding: 40px 0;
+}
+
+.prize-back {
+  min-height: 44px;
+  margin: -6px 0 -10px -8px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--blue-deep);
+  font-size: 15px;
+}
+
+.prize-block {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--ice-3);
+  border-radius: var(--r-m);
+  background: var(--ice-2);
+  line-height: 1.35;
+}
+
+.prize-error {
+  margin-top: 8px;
+  color: var(--red);
+  line-height: 1.35;
+}
+
+.prize-toast {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(92%, 400px);
+  padding: 4px 14px 12px;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--r-m);
+  background: var(--snow);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.prize-list {
+  display: grid;
+  gap: 8px;
+}
+
+.prize-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-m);
+  background: linear-gradient(var(--snow), var(--ice));
+  color: var(--ink);
+  text-align: left;
+}
+
+.prize-list-main {
+  min-width: 0;
+}
+
+.prize-list-main > strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-l);
+}
+
+.prize-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.prize-amount {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-items: end;
+  gap: 0 4px;
+  flex: none;
+}
+
+.prize-amount .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.prize-amount strong {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.prize-amount small {
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font-size: var(--t-s);
+}
+
+.prize-stats,
+.stats.prize-stats:not(.stats-2) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.prize-board {
+  margin-top: 8px;
+  border-top: 2px solid var(--ink);
+  border-radius: 12px;
+}
+
+.prize-board li {
+  grid-template-columns: 26px minmax(0, 1fr) auto minmax(52px, auto);
+}
+
+.prize-board .board-score {
+  text-align: right;
+}
+
+.prize-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.prize-share {
+  color: #855800;
+  font-size: 13px;
+}
+
+.verdict {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--ice-3);
+  color: var(--ink);
+  font-size: var(--t-s);
+  line-height: 1;
+}
+
+.verdict-true {
+  background: var(--green);
+}
+
+.verdict-false {
+  background: var(--red);
+  color: var(--snow);
+}
+
+.prize-connect {
+  max-height: 190px;
+  overflow: auto;
+}
+
+.prize-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+}
+
+.field > span {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.field :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--snow);
+  color: var(--ink);
+  font: inherit;
+  /* 16px stops iPhones zooming in on focus. */
+  font-size: 16px;
+}
+
+.field :is(input, select):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.split {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.split li {
+  flex: 1 1 0;
+  max-width: 120px;
+  padding: 4px;
+  border: 2px solid var(--ice-3);
+  border-radius: 10px;
+  background: var(--snow);
+}
+
+.split span {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--t-s);
+}
+
+.prize-name {
+  color: var(--ink-soft);
+}
+
+.prize-name .link-btn {
+  margin: 0;
+}
+
+.prize-name-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 8px;
+  margin-top: 8px;
+}
+
+.prize-name-form > p {
+  grid-column: 1 / -1;
+}
+
+.prize-name-form .secondary-btn {
+  width: auto;
+}
+
 /* -------------------------------------------------------- touch controls */
 
 .touch-controls {
@@ -1372,6 +1695,13 @@ ul {
 
   .hud .meter {
     width: 124px;
+  }
+
+  /* Between the challenge bar and the points. */
+  .hud-tip {
+    left: 54%;
+    padding: 6px 14px;
+    font-size: var(--t-m);
   }
 
   .hud-board strong {

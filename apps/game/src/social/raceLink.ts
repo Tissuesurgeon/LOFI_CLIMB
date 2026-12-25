@@ -5,11 +5,11 @@
  * so a link cannot claim more points than the run earned.
  */
 import { DEFAULT_PARAMS, fromHex, simulate, toHex, weekFromSeed } from "@lofi/sim";
-import { practiceParams, type PracticeGhost } from "../game/practice.js";
+import { practiceParams, RULES, type PracticeGhost } from "../game/practice.js";
 
 export const RACE_HASH_KEY = "race";
-/** 2: runs under the older jump rules would replay to a different score, so version 1 links are refused. */
-const VERSION = 2;
+/** Runs under older rules would replay to a different score, so their links are refused. */
+const VERSION = RULES;
 /** Far above any real run's log, and short enough for every browser and chat app. */
 export const MAX_RACE_CHARS = 12_000;
 
@@ -63,7 +63,7 @@ export function decodeRace(code: string): Rival | null {
     const result = simulate(seed, modifier, log, { params: practiceParams(modifier), maxTicks: DEFAULT_PARAMS.maxTicks });
     if (result.points <= 0) return null;
     return {
-      ghost: { seed: seed.toString(), modifier, logHex: toHex(log), points: result.points, name: "Friend" },
+      ghost: { seed: seed.toString(), modifier, logHex: toHex(log), points: result.points, name: "Friend", rules: RULES },
       points: result.points,
       distanceM: result.distanceM,
     };

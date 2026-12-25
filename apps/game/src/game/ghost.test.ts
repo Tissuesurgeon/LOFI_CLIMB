@@ -42,5 +42,7 @@ describe("GhostRunner", () => {
     expect(GhostRunner.from({ seed: "1", modifier: 99, logHex: "", points: 0, name: "x" })).toBeNull();
     const { finished } = playRun(7n);
     expect(GhostRunner.from({ ...finished.ghost, logHex: "zz" })).toBeNull();
+    // Recorded before the golden ice star: it would replay differently.
+    expect(GhostRunner.from({ ...finished.ghost, rules: undefined })).toBeNull();
   });
 });

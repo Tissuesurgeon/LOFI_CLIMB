@@ -33,10 +33,10 @@ export function parseSettings(raw: string | null, fallback: Settings): Settings 
   }
 }
 
-export type TipKey = "big" | "owlLow" | "owlMid" | "owlHigh";
+export type TipKey = "big" | "owlLow" | "owlMid" | "owlHigh" | "star";
 
 export function parseTips(raw: string | null): Set<TipKey> {
-  const known: TipKey[] = ["big", "owlLow", "owlMid", "owlHigh"];
+  const known: TipKey[] = ["big", "owlLow", "owlMid", "owlHigh", "star"];
   try {
     const list = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(list)) return new Set();

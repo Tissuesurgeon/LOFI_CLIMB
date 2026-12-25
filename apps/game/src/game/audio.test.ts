@@ -83,12 +83,22 @@ describe("GameAudio", () => {
     expect(started).toEqual(["noise", "noise"]);
   });
 
-  it("gives a golden flake a chord", () => {
+  it("has a sound for a smash and for the power ending", () => {
+    for (const type of ["smash", "powerEnd"] as const) {
+      const { ctx, started } = fakeContext();
+      const audio = new GameAudio(() => ctx as unknown as AudioContext);
+      audio.unlock();
+      audio.play({ type });
+      expect(started.length).toBeGreaterThan(1);
+    }
+  });
+
+  it("gives the ice star a chord with a sweep under it", () => {
     const { ctx, started } = fakeContext();
     const audio = new GameAudio(() => ctx as unknown as AudioContext);
     audio.unlock();
     audio.play({ type: "flake", golden: true, points: 50 });
-    expect(started.length).toBe(4);
+    expect(started.length).toBe(5);
   });
 
   it("schedules music notes and stops after the fade", () => {

@@ -19,6 +19,8 @@ const NO_CLEARANCE: u64 = 1_000_000_000;
 const ARC_LIMIT: u64 = 1_000;
 const MAX_VARINT_BYTES: u64 = 5;
 const MODIFIER_COUNT: u64 = 6;
+/// Keeps `power_until` far from overflow, so a replay never aborts on it.
+const MAX_POWER_TICKS: u64 = 1_000_000;
 
 const SPIKES: u8 = 0;
 const BOULDER: u8 = 1;
@@ -32,7 +34,7 @@ const JUMP_UP: u64 = 1;
 const DUCK_DOWN: u64 = 2;
 
 // BEGIN GENERATED PARAMS: written by scripts/params-to-move.ts from packages/sim/src/params.ts. Do not edit by hand.
-const PARAM_COUNT: u64 = 58;
+const PARAM_COUNT: u64 = 59;
 
 /// The sim parameter table: every key of `PARAM_KEYS`, in that order, across three groups.
 public struct Params has copy, drop, store {
@@ -105,6 +107,7 @@ public struct ParamsScore has copy, drop, store {
     points_flake: u64,
     points_golden: u64,
     near_miss_max: u64,
+    power_ticks: u64,
     max_ticks: u64,
 }
 
@@ -173,7 +176,8 @@ public(package) fun params_from_vector(v: &vector<u64>): Params {
             points_flake: v[54],
             points_golden: v[55],
             near_miss_max: v[56],
-            max_ticks: v[57],
+            power_ticks: v[57],
+            max_ticks: v[58],
         },
     }
 }
@@ -184,15 +188,15 @@ public(package) fun default_params(): vector<u64> {
         12, 8, 3, 3, 72, 1600, 5, 80, 80, 80,
         80, 100, 145, 15, 100, 90, 40, 180, 200, 330,
         340, 470, 140, 280, 80, 80, 100000, 5, 4, 1,
-        3, 2, 0, 50, 60, 260, 40, 25, 10, 20,
-        15, 20, 50, 4, 5, 50, 12, 24000,
+        3, 2, 0, 50, 60, 260, 40, 12, 10, 20,
+        15, 20, 50, 4, 5, 50, 12, 900, 24000,
     ]
 }
 
 /// Flattened (param index, value) overrides for each weekly modifier, by id.
 public(package) fun modifier_pairs(): vector<vector<u64>> {
     vector[
-        vector[43, 100, 47, 15], // 0: Blizzard Week
+        vector[43, 100, 47, 24], // 0: Blizzard Week
         vector[32, 60, 33, 150, 39, 2, 40, 5, 41, 3], // 1: Owl Migration
         vector[7, 24, 8, 1, 9, 1, 11, 4, 12, 2], // 2: Low Gravity
         vector[24, 40, 37, 3, 38, 6], // 3: Snowball Week
@@ -251,6 +255,10 @@ public struct Score has drop {
     bonus: u64,
     near_streak: u64,
     min_clear: u64,
+    /// Lofi smashes snowballs on ticks before this one: the golden ice star's power.
+    power_until: u64,
+    /// The live obstacle has been smashed: it can no longer hurt him or count as a near miss.
+    smashed: bool,
     spikes: u64,
     boulders: u64,
     owls: u64,
@@ -381,6 +389,8 @@ fun new_state(p: &Params, seed: u64): State {
             bonus: 0,
             near_streak: 0,
             min_clear: NO_CLEARANCE,
+            power_until: 0,
+            smashed: false,
             spikes: 0,
             boulders: 0,
             owls: 0,
@@ -518,11 +528,17 @@ fun collide(s: &mut State, p: &Params) {
         };
     } else if (s.world.o_x < right && left < s.world.o_x + s.world.o_w) {
         if (bottom < s.world.o_top && s.world.o_bottom < top) {
-            s.body.alive = false;
-            return
+            let snowball = s.world.o_kind == SPIKES || s.world.o_kind == BOULDER;
+            // Once smashed it stays smashed, even if the power runs out on top of it.
+            if (!s.score.smashed && !(snowball && s.body.tick < s.score.power_until)) {
+                s.body.alive = false;
+                return
+            };
+            s.score.smashed = true;
+        } else {
+            let clearance = if (bottom >= s.world.o_top) bottom - s.world.o_top else s.world.o_bottom - top;
+            if (clearance < s.score.min_clear) s.score.min_clear = clearance;
         };
-        let clearance = if (bottom >= s.world.o_top) bottom - s.world.o_top else s.world.o_bottom - top;
-        if (clearance < s.score.min_clear) s.score.min_clear = clearance;
     };
 
     if (s.world.o_x + s.world.o_w <= left) {
@@ -551,7 +567,9 @@ fun resolve(s: &mut State, p: &Params) {
         s.score.bonus = s.score.bonus + p.score.points_owl;
         s.score.owls = s.score.owls + 1;
     };
-    if (s.score.min_clear <= p.score.near_miss_max) {
+    if (s.score.smashed) {
+        s.score.smashed = false;
+    } else if (s.score.min_clear <= p.score.near_miss_max) {
         s.score.near_streak = s.score.near_streak + 1;
         let combo = if (s.score.near_streak < p.score.combo_max) s.score.near_streak else p.score.combo_max;
         s.score.bonus = s.score.bonus + p.score.points_near_miss * combo;
@@ -571,7 +589,11 @@ fun collect_flake(s: &mut State, p: &Params, left: u64, right: u64, bottom: u64,
     if (fx < right + half && left < fx + half && fy < top + half && bottom < fy + half) {
         s.score.bonus = s.score.bonus + (if (s.world.flake_golden) p.score.points_golden else p.score.points_flake);
         s.score.snowflakes = s.score.snowflakes + 1;
-        if (s.world.flake_golden) s.score.golden = s.score.golden + 1;
+        if (s.world.flake_golden) {
+            s.score.golden = s.score.golden + 1;
+            // Power for the next `power_ticks` ticks. A second star starts the time again.
+            s.score.power_until = s.body.tick + 1 + p.score.power_ticks;
+        };
         s.world.flake = false;
     } else if (fx + half <= left) {
         s.world.flake = false;
@@ -746,7 +768,17 @@ public(package) fun validate(p: &Params) {
     assert!(p.course.flake_y_max >= p.course.flake_y_min && p.phys.lofi_duck_h <= p.phys.lofi_h, EBadParams);
     assert!(p.course.owl_low_top >= p.course.owl_low_bottom && p.course.owl_mid_top >= p.course.owl_mid_bottom, EBadParams);
     assert!(p.course.owl_high_top >= p.course.owl_high_bottom, EBadParams);
+    assert!(p.score.power_ticks <= MAX_POWER_TICKS, EBadParams);
     assert!(jump_arc(p).length() < ARC_LIMIT, EBadParams);
+}
+
+/// The same table with a run cap of at most `cap` ticks.
+public(package) fun with_max_ticks(mut v: vector<u64>, cap: u64): vector<u64> {
+    assert!(v.length() == PARAM_COUNT, EBadParams);
+    // `max_ticks` is the last entry of the table.
+    let last = PARAM_COUNT - 1;
+    if (v[last] > cap) *v.borrow_mut(last) = cap;
+    v
 }
 
 public(package) fun param_count(): u64 { PARAM_COUNT }

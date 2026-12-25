@@ -161,3 +161,65 @@ describe("points", () => {
     expect(frames.at(-1)).toEqual(frames[death]);
   });
 });
+
+describe("the golden ice star", () => {
+  // At 22 units per tick the star at 2600 is touched on tick 112, and an obstacle at X from tick (X - 120) / 22.
+  const star = (list: Entry[]): CourseSource => {
+    const first = owl("high", 500);
+    return course({ ...first, flake: { x: 2_600, y: 150, golden: true } }, ...list);
+  };
+  const ball = (x: number, size: number) => entry(size === 80 ? KIND.SPIKES : KIND.BOULDER, x, size, 0, size);
+
+  it("lets Lofi run through both sizes of snowball for their usual points", () => {
+    const end = play(star([ball(3_500, 80), ball(5_000, 145)]), {}, 300).at(-1)!;
+    expect(end.alive).toBe(true);
+    expect(end.counters).toMatchObject({ spikes: 1, boulders: 1, golden: 1, nearMisses: 0 });
+    expect(end.bonus).toBe(P.pointsOwl + P.pointsGolden + P.pointsSpikes + P.pointsBoulder);
+  });
+
+  it("does not work on any owl, or on a snowball without the star", () => {
+    expect(play(star([owl("low", 3_500)]), {}, 300).at(-1)!.alive).toBe(false);
+    expect(play(star([owl("mid", 3_500)]), {}, 300).at(-1)!.alive).toBe(false);
+    const jumps = Array.from({ length: 12 }, (_, i) => play(star([owl("high", 3_500)]), { [145 + i]: [JUMP_DOWN] }, 300).at(-1)!.alive);
+    expect(jumps).toContain(false);
+    expect(play(course(ball(3_500, 80)), {}, 300).at(-1)!.alive).toBe(false);
+  });
+
+  it("lasts exactly powerTicks ticks after the pickup", () => {
+    const frames = play(star([]), {}, 300);
+    const pickup = frames.findIndex((s) => s.counters.golden === 1);
+    expect(frames[pickup]!.powerUntil).toBe(pickup + 1 + P.powerTicks);
+    // The ball is first touched on tick `hit`; the power covers ticks pickup + 1 to pickup + powerTicks.
+    const hit = play(course(owl("high", 500), ball(4_000, 80)), {}, 300).findIndex((s) => !s.alive);
+    const alive = (powerTicks: number) => play(star([ball(4_000, 80)]), {}, 300, { ...P, powerTicks }).at(-1)!.alive;
+    expect(alive(hit - pickup)).toBe(true);
+    expect(alive(hit - pickup - 1)).toBe(false);
+  });
+
+  it("keeps a smashed snowball harmless when the power runs out halfway through it", () => {
+    const pickup = play(star([]), {}, 300).findIndex((s) => s.counters.golden === 1);
+    const hit = play(course(owl("high", 500), ball(4_000, 80)), {}, 300).findIndex((s) => !s.alive);
+    const p = { ...P, powerTicks: hit - pickup };
+    const frames = play(star([ball(4_000, 80), ball(5_000, 80)]), {}, 400, p);
+    expect(frames[hit + 1]).toMatchObject({ alive: true, smashed: true });
+    // The next one is whole again, and ends the run.
+    expect(frames.at(-1)).toMatchObject({ alive: false, smashed: false });
+    expect(frames.at(-1)!.counters.spikes).toBe(1);
+  });
+
+  it("starts the time again on a second star instead of adding to it", () => {
+    const second = { ...owl("high", 3_500), flake: { x: 5_000, y: 150, golden: true } };
+    const frames = play(star([second]), {}, 300);
+    const again = frames.findIndex((s) => s.counters.golden === 2);
+    expect(frames[again]!.powerUntil).toBe(again + 1 + P.powerTicks);
+  });
+
+  it("neither adds to nor breaks a near-miss streak", () => {
+    const s = createState();
+    Object.assign(s, { powerUntil: 1_000, nearStreak: 2, x: 2_800 });
+    const c = course(ball(3_000, 80));
+    for (let t = 0; t < 40; t += 1) step(s, c, P);
+    expect(s).toMatchObject({ alive: true, nearStreak: 2, smashed: false });
+    expect(s.counters).toMatchObject({ spikes: 1, nearMisses: 0 });
+  });
+});

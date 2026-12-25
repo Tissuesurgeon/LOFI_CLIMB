@@ -87,6 +87,7 @@ export function parseDaily(raw: string | null, today: number): DailyRecord | nul
             logHex: g.logHex,
             points: count(g.points)!,
             name: typeof g.name === "string" ? g.name : "You",
+            ...(count(g.rules) !== null ? { rules: count(g.rules)! } : {}),
           }
         : null;
     return { day: today, tries, points, distanceM, counters, ghost };

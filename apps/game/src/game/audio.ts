@@ -157,10 +157,22 @@ export class GameAudio {
         if (!this.gate("flake")) break;
         if (e.golden) {
           [1046.5, 1318.5, 1568.0, 2093.0].forEach((f, i) => this.tone(f, 0, 0.3, "sine", 0.12, i * 0.05));
+          // A rising sweep under the chord: the power switching on.
+          this.tone(262, 1046, 0.45, "triangle", 0.1);
         } else {
           this.tone(1568, 0, 0.09, "sine", 0.12);
           this.tone(2093, 0, 0.12, "sine", 0.09, 0.05);
         }
+        break;
+      case "smash":
+        if (!this.gate("smash")) break;
+        this.noise(0.22, 0.34, "lowpass", 2600, 500);
+        this.noise(0.12, 0.16, "bandpass", 4200, 2400, 0.03);
+        this.tone(180, 70, 0.16, "triangle", 0.24);
+        break;
+      case "powerEnd":
+        this.tone(1046.5, 0, 0.12, "sine", 0.1);
+        this.tone(698.46, 0, 0.22, "sine", 0.1, 0.1);
         break;
       case "milestone":
         if (!this.gate("milestone")) break;

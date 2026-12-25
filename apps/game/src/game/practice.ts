@@ -23,12 +23,15 @@ import {
   type RunResult,
   type Sim,
 } from "@lofi/sim";
-import { diffEvents, probeOf, type RunEvent } from "./runEvents.js";
+import { diffEvents, powerLeft, probeOf, type RunEvent } from "./runEvents.js";
 
 /** v2: the jump rules changed, so older scores and input logs no longer replay the same. */
 export const PRACTICE_BEST_KEY = "lofi-jump.practiceBest.v2";
 export const PRACTICE_GHOST_KEY = "lofi-jump.practiceGhost.v2";
 export const RUNS_KEY = "lofi-jump.practiceRuns.v2";
+
+/** Which run rules a recording was made under. 3 added the golden ice star; older ones replay differently. */
+export const RULES = 3;
 
 export interface PracticeGhost {
   seed: string;
@@ -36,6 +39,8 @@ export interface PracticeGhost {
   logHex: string;
   points: number;
   name: string;
+  /** `RULES` when it was recorded. Missing before version 3. */
+  rules?: number;
 }
 
 export type BoardKind = "practice" | "daily";
@@ -76,6 +81,9 @@ export interface PracticeSnapshot {
   counters: RunResult["counters"];
   nearStreak: number;
   minClear: number;
+  /** Ticks of the ice star's power still to run, and how many it gives. */
+  powerLeft: number;
+  powerTicks: number;
   week: number;
   modifierId: number;
   modifierName: string;
@@ -151,6 +159,26 @@ export function startPractice(best: number, seed = weekPracticeSeed(weekOf(Date.
   };
 }
 
+/** A try at a prize challenge: the contract's seed and the challenge's own rules. */
+export function startPrize(seed: bigint, modifier: number, params: Params): PracticeRun {
+  return {
+    seed,
+    modifier,
+    params,
+    sim: createSim(seed, params),
+    recorder: new LogRecorder(),
+    week: weekOf(Date.now()),
+    startedAt: Date.now(),
+    best: 0,
+    jumpCount: 0,
+  };
+}
+
+/** Over by a crash, or by reaching the longest run the rules allow. */
+export function runEnded(run: PracticeRun): boolean {
+  return !run.sim.state.alive || run.sim.state.tick >= run.params.maxTicks;
+}
+
 /** Step one tick and report what happened (jumps, clears, near misses, ...). */
 export function tickPractice(run: PracticeRun, actions: readonly Action[]): RunEvent[] {
   for (const action of actions) {
@@ -181,6 +209,8 @@ export function snapshotOf(run: PracticeRun): PracticeSnapshot {
     counters: result.counters,
     nearStreak: run.sim.state.nearStreak,
     minClear: run.sim.state.minClear,
+    powerLeft: powerLeft(run.sim.state),
+    powerTicks: run.params.powerTicks,
     week: run.week,
     modifierId: run.modifier,
     modifierName: MODIFIERS[run.modifier]!.name,
@@ -223,6 +253,7 @@ export function finishPractice(run: PracticeRun): {
       logHex,
       points: result.points,
       name: "You",
+      rules: RULES,
     },
   };
 }
