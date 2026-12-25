@@ -16,9 +16,12 @@ import {
   worldScale,
   headScreenY,
   hudHeadroom,
-  keepHeadClear,
+  jumpDrift,
+  jumpFollow,
+  jumpPeak,
   SLOPE_DEG,
 } from "./climbView.js";
+import { CAMERA_FOLLOW } from "./feel.js";
 
 describe("climb view", () => {
   it("plants feet on the trail baseline when simY is 0", () => {
@@ -98,33 +101,54 @@ describe("climb view", () => {
   });
 
 
-  it("keeps a full-hold apex under the desktop HUD", () => {
+  /** Lofi's head and the trail through the highest jump, as RunScene places them. */
+  function jumpOnScreen(W: number, H: number) {
     const p = practiceParams(0);
-    const peak = Math.max(...jumpArc(p));
-    const W = 1280;
-    const H = 800;
-    const unit = layoutUnit(W, H);
-    const lofiDisplayH = unit * 0.34;
-    const scaleU = worldScale(lofiDisplayH, 320);
-    const trailY = H * 0.72;
-    const lofiLeft = W * 0.28;
-    const feet = footY(0, peak, scaleU, 14);
+    const pv = phoneView(W, H);
+    const disp = layoutUnit(W, H) * 0.34 * pv.worldZoom;
+    const scaleU = worldScale(disp, 320);
+    const left = W * pv.lofiLeftFrac;
     const localX = (p.lofiW / 2) * scaleU;
-    const headY = headScreenY(lofiLeft, trailY, localX, feet, lofiDisplayH, SLOPE_DEG);
+    const head = (y: number) => headScreenY(left, H * 0.72, localX, footY(0, y, scaleU, 14), disp * pv.spriteBoost, SLOPE_DEG);
     const limit = hudHeadroom(W, H);
-    const drawn = headY + keepHeadClear(headY, limit);
-    expect(drawn).toBeGreaterThanOrEqual(limit);
-    // The shift only happens when the raw apex would enter the HUD.
-    expect(headY).toBeLessThan(limit);
-    expect(keepHeadClear(headY, limit)).toBeGreaterThan(0);
-    // Portrait already has enough sky; no shift at the same peak.
-    const mW = 390;
-    const mH = 844;
-    const mUnit = layoutUnit(mW, mH);
-    const mDisp = mUnit * 0.34;
-    const mScale = worldScale(mDisp, 320);
-    const mHead = headScreenY(mW * 0.25, mH * 0.72, (p.lofiW / 2) * mScale, footY(0, peak, mScale, 14), mDisp, SLOPE_DEG);
-    expect(keepHeadClear(mHead, hudHeadroom(mW, mH))).toBe(0);
+    const follow = jumpFollow(head(0), limit, jumpPeak(p) * scaleU, CAMERA_FOLLOW);
+    const frames = jumpArc(p).map((y) => {
+      const h = y * scaleU;
+      const back = Math.sin((-SLOPE_DEG * Math.PI) / 180) * h;
+      return { y, head: head(y) + h * follow, trail: H * 0.72 + h * follow, x: left + localX - back + jumpDrift(h) };
+    });
+    return { frames, limit, bodyW: disp * pv.spriteBoost * 0.45, standX: left + localX };
+  }
+
+  it("knows the highest jump", () => {
+    for (const m of [0, 1, 2, 3, 4, 5]) expect(jumpPeak(practiceParams(m))).toBe(Math.max(...jumpArc(practiceParams(m))));
+  });
+
+  it.each([
+    [1280, 720],
+    [1280, 800],
+    [1920, 1080],
+    [844, 390],
+    [1024, 768],
+    [390, 844],
+    [360, 780],
+  ])("shows the whole arc of a jump at %i x %i", (W, H) => {
+    const { frames, limit, bodyW, standX } = jumpOnScreen(W, H);
+    for (let i = 1; i < frames.length; i += 1) {
+      const a = frames[i - 1]!;
+      const b = frames[i]!;
+      // Whenever he rises or falls in the sim, he does on screen: he never hangs at a ceiling.
+      expect(Math.sign(a.head - b.head)).toBe(Math.sign(b.y - a.y));
+    }
+    for (const f of frames) {
+      expect(f.head).toBeGreaterThanOrEqual(limit - 0.001);
+      expect(f.x - bodyW / 2).toBeGreaterThan(0);
+      expect(standX - f.x).toBeLessThan(W * 0.04);
+      // On phones the trail stays above the jump and duck buttons.
+      if (W < H) expect(f.trail).toBeLessThan(H * 0.82);
+    }
+    const heads = frames.map((f) => f.head);
+    expect(Math.max(...heads) - Math.min(...heads)).toBeGreaterThan(H * 0.12);
   });
 
   it("sizes portrait phones from the width so nothing clips the right edge", () => {
@@ -157,23 +181,6 @@ describe("climb view", () => {
     }
     expect(phoneView(1280, 800)).toEqual({ worldZoom: 1, spriteBoost: 1, lofiLeftFrac: 0.28 });
     expect(phoneView(768, 1024).worldZoom).toBe(1);
-  });
-
-  it("keeps a full-hold apex under the HUD on a 360 px phone", () => {
-    const p = practiceParams(0);
-    const peak = Math.max(...jumpArc(p));
-    const W = 360;
-    const H = 780;
-    const pv = phoneView(W, H);
-    const disp = layoutUnit(W, H) * 0.34 * pv.worldZoom;
-    const scaleU = worldScale(disp, 320);
-    const trailY = H * 0.72;
-    const headY = headScreenY(W * pv.lofiLeftFrac, trailY, (p.lofiW / 2) * scaleU, footY(0, peak, scaleU, 14), disp * pv.spriteBoost, SLOPE_DEG);
-    const limit = hudHeadroom(W, H);
-    const shift = keepHeadClear(headY, limit);
-    expect(headY + shift).toBeGreaterThanOrEqual(limit);
-    // the ground stays on screen above the jump/duck buttons (bottom ~18%)
-    expect(trailY + shift).toBeLessThan(H * 0.82);
   });
 
   describe("jump feel at the practice start speed", () => {

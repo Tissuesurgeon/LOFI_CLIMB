@@ -125,6 +125,11 @@ export interface PoseInput {
   reduceMotion: boolean;
 }
 
+/** A jump held long enough to show the high apex. */
+export function isHighJump(holdTicks: number, holdMax: number): boolean {
+  return holdTicks >= Math.ceil(holdMax * 0.7);
+}
+
 export function selectPose(i: PoseInput): PoseKey {
   if (!i.alive) return "pHit";
   if (i.ducking) return "pDuck";
@@ -133,7 +138,7 @@ export function selectPose(i: PoseInput): PoseKey {
     if (i.ticksSinceTakeoff >= 0 && i.ticksSinceTakeoff < TAKEOFF_CROUCH_TICKS) return "pJump1";
     if (i.ticksSinceTakeoff >= 0 && i.ticksSinceTakeoff < TAKEOFF_PUSH_TICKS) return "pJump2";
     if (i.rising && i.vmag > APEX_VMAG) return "pJump3";
-    if (i.vmag <= APEX_VMAG) return i.holdTicks >= Math.ceil(i.holdMax * 0.7) ? "pJump5" : "pJump4";
+    if (i.vmag <= APEX_VMAG) return isHighJump(i.holdTicks, i.holdMax) ? "pJump5" : "pJump4";
     return "pJump6";
   }
   if (!i.reduceMotion) {

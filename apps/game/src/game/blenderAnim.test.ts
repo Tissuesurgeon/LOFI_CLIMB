@@ -58,6 +58,13 @@ describe("blender Lofi animation", () => {
     expect(selectAnim({ ...base, key: "pJump5", ticksInGroup: 500 }).frame).toBe(3);
   });
 
+  it("keeps his arms up when he falls from the high apex", () => {
+    const fall = (vy: number, highJump: boolean) => selectAnim({ ...base, key: "pJump6", vy, highJump }).frame;
+    expect(fall(-10, false)).toBeLessThan(10);
+    expect(fall(-10, true)).toBe(10);
+    expect(fall(-60, true)).toBe(13);
+  });
+
   it("follows the real vertical speed in the air, never backwards", () => {
     let last = -1;
     for (let vy = 31; vy >= -60; vy -= 1) {

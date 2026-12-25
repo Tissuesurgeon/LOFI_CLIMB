@@ -2,6 +2,8 @@
  * Pure layout math for the climb scene. Kept out of Phaser so tests can
  * check that feet sit on the trail and obstacles spawn in view.
  */
+import type { Params } from "@lofi/sim";
+
 export const SLOPE_DEG = -22;
 export const SIM_LOFI_H = 320;
 
@@ -109,15 +111,48 @@ export function headScreenY(
   return pivotY + localX * Math.sin(rad) + ly * Math.cos(rad);
 }
 
-/** Reserved top band (px) so a full-hold jump stays under the weekly-challenge HUD. */
+/**
+ * Top band (px) Lofi's head stays under. On portrait screens the HUD sits above
+ * him. On landscape ones it is to his left and right, so he only needs room
+ * for his raised arms.
+ */
 export function hudHeadroom(viewW: number, viewH: number): number {
-  if (viewW >= viewH) return Math.max(176, viewH * 0.22);
+  if (viewW >= viewH) return viewH * 0.2;
   return viewH * 0.34;
 }
 
-/** Extra downward shift of the slope so the sprite head stays at or below the HUD band. */
-export function keepHeadClear(headY: number, limit: number): number {
-  return Math.max(0, limit - headY);
+/** Height in sim units of the highest jump these rules allow (jump held all the way up). */
+export function jumpPeak(p: Pick<Params, "jumpV" | "gravity" | "gravityHold" | "holdMax">): number {
+  let y = 0;
+  let v = p.jumpV;
+  for (let t = 0; v > 0; t += 1) {
+    y += v;
+    v -= Math.max(1, t < p.holdMax ? p.gravityHold : p.gravity);
+  }
+  return y;
+}
+
+/**
+ * Share of a jump's height the camera climbs, so that the highest jump just
+ * reaches `limit`. The same share at every height keeps his arc on screen:
+ * stopping him at the limit instead would hang him there while the trail falls away.
+ */
+export function jumpFollow(standingHeadY: number, limit: number, peakPx: number, least: number): number {
+  if (peakPx <= 0) return least;
+  const rise = peakPx * Math.cos((SLOPE_DEG * Math.PI) / 180);
+  return Math.min(1, Math.max(least, (rise - (standingHeadY - limit)) / peakPx));
+}
+
+/** Share of the backward drift of a jump that the camera takes out. */
+const DRIFT_FOLLOW = 0.8;
+
+/**
+ * A jump leaves the trail at a right angle, which on a slope is also backwards
+ * on screen. The camera moves along by this much (px), so he goes up and not
+ * off the left edge. The whole world moves with him, so hits still look right.
+ */
+export function jumpDrift(heightPx: number, slopeDeg = SLOPE_DEG): number {
+  return heightPx * Math.sin((-slopeDeg * Math.PI) / 180) * DRIFT_FOLLOW;
 }
 
 /**

@@ -14,7 +14,9 @@ import {
   footY,
   headScreenY,
   hudHeadroom,
-  keepHeadClear,
+  jumpDrift,
+  jumpFollow,
+  jumpPeak,
   layoutUnit,
   rollDegrees,
   snowballCenterY,
@@ -26,7 +28,7 @@ import {
 } from "./climbView.js";
 import { CAMERA_FOLLOW, CRASH, CRASH_MS, HARD_LANDING, LOOK_AHEAD, Spring, crashAt, landingWeight, ballChunks, snowArc, speedShare } from "./feel.js";
 import { newStride, stepStride, type Stride } from "./gait.js";
-import { POSE_FILES, landingTicks, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
+import { POSE_FILES, isHighJump, landingTicks, posePath, selectPose, walkBob, walkPhase, type PoseKey } from "./poses.js";
 import { LOFI_HEAD, LOFI_LIDS } from "./lofiHead.js";
 import { DUCK_IN_TICKS, DUCK_OUT_TICKS, LOFI_ANIM, animDisplayH, atlasFrame, atlasRef, blinkAt, isAnimKey, poseGroup, selectAnim, type AnimGroup, type AnimInput } from "./blenderAnim.js";
 import { atmosphereAt, BLEND_M, PHASE_M, PHASES, phaseShare, type PhaseName } from "./atmosphere.js";
@@ -879,6 +881,7 @@ export class RunScene extends Phaser.Scene {
       ticksSinceDuck: snap.tick - this.duckTick,
       ticksSinceUnduck: snap.tick - this.unduckTick,
       vy: st.rising ? st.vmag : -st.vmag,
+      highJump: isHighJump(st.holdTicks, p.holdMax),
       gait: this.stride.gait,
       starting: this.stride.starting,
       cheering: this.stride.cheering,
@@ -905,15 +908,16 @@ export class RunScene extends Phaser.Scene {
     this.placeLids(snap.alive);
     this.drawPower(snap.powerLeft, localX, feet, snap.tick);
     if (this.slope) {
-      const headY = headScreenY(this.lofiLeft, this.trailY, localX, feet, this.lofiDisplayH * this.spriteBoost, SLOPE_DEG);
-      const clear = keepHeadClear(headY, hudHeadroom(this.W, this.H));
+      const standing = headScreenY(this.lofiLeft, this.trailY, standX, footY(this.groundY, 0, this.scaleU, POSE_FOOT_SINK), this.lofiDisplayH * this.spriteBoost, SLOPE_DEG);
+      const follow = jumpFollow(standing, hudHeadroom(this.W, this.H), jumpPeak(p) * this.scaleU, CAMERA_FOLLOW);
       const still = this.reduceMotion;
+      const heightPx = this.groundY + POSE_FOOT_SINK - feet;
       const rise = this.camY.step(still ? 0 : viewY * this.scaleU * CAMERA_FOLLOW, dtMs);
       // He drops back as he speeds up (more trail ahead); a crash pans to keep him in view.
       const crashRoom = Math.max(0, this.W * 0.42 - this.lofiLeft);
       const across = still ? 0 : crashMs >= 0 ? crashRoom : -this.W * LOOK_AHEAD * speedShare(this.speed);
-      this.slope.x = this.lofiLeft + this.camX.step(across, crashMs >= 0 ? dtMs * 4 : dtMs);
-      this.slope.y = this.trailY + Math.max(clear, rise);
+      this.slope.x = this.lofiLeft + jumpDrift(heightPx) + this.camX.step(across, crashMs >= 0 ? dtMs * 4 : dtMs);
+      this.slope.y = this.trailY + heightPx * (follow - CAMERA_FOLLOW) + rise;
     }
     this.scroll(viewX);
     this.beginWorld();
@@ -1096,6 +1100,7 @@ export class RunScene extends Phaser.Scene {
         ticksSinceTakeoff: 999,
         ticksSinceLand: 999,
         vy: gs.rising ? gs.vmag : -gs.vmag,
+        highJump: isHighJump(gs.holdTicks, p.holdMax),
         gait: this.ghostStride.gait,
         starting: this.ghostStride.starting,
         msSinceHit: 999_999,

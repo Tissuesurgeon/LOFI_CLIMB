@@ -60,6 +60,9 @@ const AIR_TICKS_PER_FRAME: Partial<Record<AnimGroup, number>> = {
   jump_apex_high: 2,
 };
 
+/** The first falling frame of jump_air with both arms up. */
+const ARMS_UP_FRAME = 10;
+
 export type AnimGroup = keyof typeof LOFI_ANIM.groups;
 
 /** Painted canvases have the figure filling this much of their height (417 of 440 px). */
@@ -101,6 +104,8 @@ export interface AnimInput {
   ticksInGroup: number;
   /** Vertical speed in sim units per tick, up positive: picks the airborne pose. */
   vy?: number;
+  /** Held long enough for the high apex, which ends with his arms up. */
+  highJump?: boolean;
   /** Walk or run, and the one-stride start and cheer (gait.ts). */
   gait?: Gait;
   starting?: boolean;
@@ -172,8 +177,11 @@ export function selectAnim(i: AnimInput): { group: AnimGroup; frame: number } {
         group,
         frame: clampIdx(((i.ticksSinceTakeoff - TAKEOFF_CROUCH_TICKS) / (TAKEOFF_PUSH_TICKS - TAKEOFF_CROUCH_TICKS)) * g.count, g.count),
       };
-    case "jump_air":
-      return { group, frame: clampIdx(Math.round(airShare(i.vy ?? 0) * (g.count - 1)), g.count) };
+    case "jump_air": {
+      const frame = clampIdx(Math.round(airShare(i.vy ?? 0) * (g.count - 1)), g.count);
+      // After the high apex his arms are up already: do not drop and raise them again.
+      return { group, frame: i.highJump && (i.vy ?? 0) < 0 ? Math.max(ARMS_UP_FRAME, frame) : frame };
+    }
     case "jump_land":
     case "jump_land_hard":
       return { group, frame: clampIdx((i.ticksSinceLand / landTicks) * g.count, g.count) };
