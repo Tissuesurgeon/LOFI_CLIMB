@@ -42,7 +42,6 @@ export default defineSchema({
         points: v.number(),
         ticks: v.number(),
         seed: v.string(),
-        logHex: v.string(),
         savedMs: v.number(),
       }),
     ),
@@ -55,6 +54,12 @@ export default defineSchema({
     .index("by_challenge_player", ["challenge", "player"])
     .index("by_challenge_points", ["challenge", "points"])
     .index("by_unchecked", ["unchecked"]),
+
+  /**
+   * The input log of each player's `best`, up to 8 KB of text. Kept out of
+   * `players`, so reading many boards at once does not read every log.
+   */
+  logs: defineTable({ player: v.id("players"), logHex: v.string() }).index("by_player", ["player"]),
 
   /** Where event reading stopped, and which job is running. One row per name. */
   jobs: defineTable({

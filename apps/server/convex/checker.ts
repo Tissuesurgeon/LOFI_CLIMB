@@ -9,7 +9,7 @@ import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { hasCheckerKey, hasContract, readRanks, send, type CheckerCall, type Rank } from "./chain";
-import { board, challengeByObject } from "./model";
+import { board, challengeByObject, logRow } from "./model";
 
 const JOB = "checker";
 const BATCH = 20;
@@ -43,7 +43,10 @@ export const unchecked = internalQuery({
     const out = [];
     for (const row of rows) {
       const challenge = await challengeByObject(ctx, row.challenge);
-      if (challenge && row.best) out.push({ id: row._id, best: row.best, params: challenge.params });
+      const log = await logRow(ctx, row._id);
+      if (challenge && row.best && log) {
+        out.push({ id: row._id, best: { ...row.best, logHex: log.logHex }, params: challenge.params });
+      }
     }
     return out;
   },

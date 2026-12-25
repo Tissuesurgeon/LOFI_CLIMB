@@ -126,6 +126,18 @@ describe("reading events", () => {
     expect((await view(t)).rows.map((row) => row.player)).toEqual(["0xa", "0xb"]);
   });
 
+  it("keeps one log per player, their best run's, outside the board rows", async () => {
+    const t = setup();
+    await apply(t, created, save("0xa", SHORT), save("0xa", MID), save("0xa", SHORT));
+    const { players, logs } = await t.run(async (ctx) => ({
+      players: await ctx.db.query("players").collect(),
+      logs: await ctx.db.query("logs").collect(),
+    }));
+    expect(logs.map((log) => [log.player, log.logHex])).toEqual([[players[0]!._id, MID.logHex]]);
+    expect(JSON.stringify(players)).not.toContain(MID.logHex);
+    expect(players[0]!.verdict).toBe("true");
+  });
+
   it("does not bring a removed score back when an old save is read again", async () => {
     const t = setup();
     const claim = save("0xa", { ...MID, points: 543 });

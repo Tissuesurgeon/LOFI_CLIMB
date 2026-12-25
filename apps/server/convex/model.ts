@@ -1,6 +1,6 @@
 /** Shared database helpers. */
 import type { PrizeEvent } from "@lofi/sdk";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
 export function challengeByObject(ctx: QueryCtx, objectId: string) {
@@ -14,6 +14,14 @@ export function playerRow(ctx: QueryCtx, challenge: string, player: string) {
   return ctx.db
     .query("players")
     .withIndex("by_challenge_player", (q) => q.eq("challenge", challenge).eq("player", player))
+    .unique();
+}
+
+/** The input log of a player's best claim. */
+export function logRow(ctx: QueryCtx, player: Id<"players">) {
+  return ctx.db
+    .query("logs")
+    .withIndex("by_player", (q) => q.eq("player", player))
     .unique();
 }
 
@@ -75,10 +83,13 @@ export async function applyEvent(ctx: MutationCtx, e: PrizeEvent): Promise<void>
       if (row.barred || e.points <= row.points) return;
       await ctx.db.patch(row._id, {
         points: e.points,
-        best: { points: e.points, ticks: e.ticks, seed: e.seed, logHex: e.logHex, savedMs: e.savedMs },
+        best: { points: e.points, ticks: e.ticks, seed: e.seed, savedMs: e.savedMs },
         verdict: undefined,
         unchecked: true,
       });
+      const log = await logRow(ctx, row._id);
+      if (log) await ctx.db.patch(log._id, { logHex: e.logHex });
+      else await ctx.db.insert("logs", { player: row._id, logHex: e.logHex });
       return;
     }
     case "removed": {
