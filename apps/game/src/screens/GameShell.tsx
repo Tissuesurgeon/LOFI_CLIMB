@@ -17,7 +17,11 @@ export function GameShell(props: {
           {props.children}
           {props.connect}
           {props.overlay}
-          {props.controls ? <div className="touch-controls">{props.controls}</div> : null}
+          {props.controls ? (
+            <div className="touch-controls" onContextMenu={(event) => event.preventDefault()}>
+              {props.controls}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

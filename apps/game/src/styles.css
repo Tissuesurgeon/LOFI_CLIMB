@@ -132,6 +132,23 @@ ul {
   max-height: 100%;
   overflow: hidden;
   background: linear-gradient(var(--sky), var(--sky-horizon));
+  /* Holding a finger down is how you jump high: it must not select text. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.game-stage :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A thumb that drifts while holding must not turn into a scroll or zoom. */
+.phaser-host,
+.phaser-host canvas,
+.touch-controls,
+.control-btn {
+  touch-action: none;
 }
 
 .phaser-host,
@@ -1555,6 +1572,7 @@ ul {
   place-content: center;
   min-height: 66px;
   margin: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .control-main {

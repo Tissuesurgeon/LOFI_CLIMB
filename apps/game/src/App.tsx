@@ -1021,7 +1021,12 @@ export function App(props: { device: Device }) {
         ) : null
       }
     >
-      <div ref={stageRef} className="phaser-host" hidden={!showGame} />
+      <div
+        ref={stageRef}
+        className="phaser-host"
+        hidden={!showGame}
+        onContextMenu={(event) => event.preventDefault()}
+      />
     </GameShell>
   );
 }
