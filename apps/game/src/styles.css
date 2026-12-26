@@ -1278,6 +1278,12 @@ ul {
   gap: 4px 8px;
 }
 
+@media (min-height: 700px) {
+  .round-card-head {
+    margin-bottom: 8px;
+  }
+}
+
 .round-card-head strong {
   font-family: var(--display);
   font-size: var(--t-l);
