@@ -9,7 +9,8 @@ const TABS = [
   ["week", "tabWeek"],
   ["mine", "tabMine"],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+export type BoardTab = (typeof TABS)[number][0];
+type Tab = BoardTab;
 
 const PODIUM = [2, 1, 3] as const;
 
@@ -66,10 +67,10 @@ function Podium(props: { rows: BoardRow[]; now: number }) {
 }
 
 /** The weekly board: everyone's ranked runs from the server, and your own runs on this device. */
-export function Board(props: { title: string; week: number; rows: BoardRow[]; live?: ReactNode; onClose: () => void }) {
+export function Board(props: { start?: BoardTab; title: string; week: number; rows: BoardRow[]; live?: ReactNode; onClose: () => void }) {
   // Without a server there is only this device's list, so no tabs.
   const tabs = props.live !== undefined;
-  const [tab, setTab] = useState<Tab>(tabs ? "week" : "mine");
+  const [tab, setTab] = useState<Tab>(tabs ? (props.start ?? "week") : "mine");
   const [now] = useState(() => Date.now());
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const closeRef = useRef<HTMLButtonElement>(null);

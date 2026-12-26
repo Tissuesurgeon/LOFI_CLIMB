@@ -21,6 +21,7 @@ export function StartScreen(props: {
   /** Left out when this build has no server. */
   onPrizes?: () => void;
   onRanked?: () => void;
+  onBoard: () => void;
 }) {
   const rival = props.rival ?? null;
   if (rival && props.onRace) {
@@ -38,6 +39,9 @@ export function StartScreen(props: {
         </button>
         <button type="button" className="secondary-btn" onClick={props.onPlay}>
           {t("practiceRun")}
+        </button>
+        <button type="button" className="secondary-btn" onClick={props.onBoard}>
+          {t("boardOpen")}
         </button>
         <button type="button" className="link-btn" onClick={props.onSettings}>
           {t("settings")}
@@ -84,6 +88,9 @@ export function StartScreen(props: {
             {t("prizeTitle")}
           </button>
         ) : null}
+        <button type="button" className="secondary-btn" onClick={props.onBoard}>
+          {t("boardOpen")}
+        </button>
       </div>
       <button type="button" className="link-btn" onClick={props.onSettings}>
         {t("settings")}

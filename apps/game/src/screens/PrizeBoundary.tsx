@@ -3,7 +3,9 @@ import { t } from "../i18n/index.js";
 
 interface Props {
   offline: boolean;
-  onClose: () => void;
+  onClose?: () => void;
+  /** Inside a panel already: show only the message. */
+  inline?: boolean;
   children: ReactNode;
 }
 
@@ -17,6 +19,7 @@ export class PrizeBoundary extends Component<Props, { broken: boolean }> {
 
   override render() {
     if (!this.state.broken && !this.props.offline) return this.props.children;
+    if (this.props.inline) return <p className="prize-quiet prize-waiting">{t("rankedDown")}</p>;
     return (
       <section className="panel" role="alertdialog" aria-label={t("prizeTitle")}>
         <h2>{t("prizeTitle")}</h2>

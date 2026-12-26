@@ -13,6 +13,7 @@
   "points": "Points",
   "best": "Best",
   "weeklyBoard": "Weekly Leaderboard",
+  "boardOpen": "Leaderboard",
   "hintKeyboard": "Space to jump, Down to duck",
   "hintTouch": "Tap to jump, swipe down to duck",
   "jumpHold": "JUMP (hold = higher)",
@@ -194,8 +195,9 @@
   "rankedPlay": "Start a ranked run",
   "rankedNote": "Your wallet asks twice: once to draw your course, once to save your score. Play as often as you like.",
   "rankedLate": "A run saved after that does not count for the board.",
+  "rankedDown": "The board did not load. Close it and try again in a moment.",
   "rankedNoRules": "The first ranked run of the week draws its trail and its challenge.",
-  "rankedEmpty": "Nobody is on the board yet this week. Be the first.",
+  "rankedEmpty": "No ranked runs yet this week. Start one to take first place. Your practice scores are under My runs.",
   "rankedUncounted": "The week ended before this was saved, so it is not on the board.",
   "rankedSaveLate": "That week is over, so this run can no longer join its board.",
   "rankedPauseNote": "Leaving ends this ranked run. Save it before the week ends."

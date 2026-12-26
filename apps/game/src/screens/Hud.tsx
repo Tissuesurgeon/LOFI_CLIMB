@@ -1,4 +1,4 @@
-import { calendarWeek, formatAltitude, formatPoints, formatScore, type PracticeSnapshot } from "../game/practice.js";
+import { formatAltitude, formatPoints, formatScore, type PracticeSnapshot } from "../game/practice.js";
 import { t } from "../i18n/index.js";
 import { ChallengeMeter, Digits, Icon, LeadMeter, PowerMeter } from "./ui.js";
 
@@ -17,16 +17,12 @@ export function Hud(props: {
   practice: boolean;
   /** On a prize try: the challenge's name and the score to beat, in place of the weekly one. A ranked run keeps the week's objective. */
   prize?: { title: string; toBeat: number | null; ranked?: boolean } | null;
-  /** Runs on this week's board. */
-  runCount: number;
   showHint: boolean;
   touch: boolean;
   pops: readonly Pop[];
   combo: number;
   tip: string | null;
   flashPoints: boolean;
-  /** Left out while running, so the slope stays clear. */
-  onBoard?: () => void;
   onPause?: () => void;
 }) {
   const { snap } = props;
@@ -55,18 +51,6 @@ export function Hud(props: {
             )}
           </div>
         </div>
-        {props.onBoard ? (
-          <button type="button" className="hud-board" onClick={props.onBoard}>
-            <Icon name="medal" />
-            <span>
-              <strong>{t("weeklyBoard")}</strong>
-              <small>
-                {t("week")} {calendarWeek(snap.week)} ·{" "}
-                {props.runCount === 0 ? "no runs yet" : props.runCount === 1 ? "1 run" : `${props.runCount} runs`}
-              </small>
-            </span>
-          </button>
-        ) : null}
       </div>
 
       <div className="hud-right">

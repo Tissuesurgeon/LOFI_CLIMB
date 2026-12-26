@@ -50,7 +50,7 @@ import {
   type TipKey,
 } from "./game/settings.js";
 import { t } from "./i18n/index.js";
-import { Board } from "./screens/Board.js";
+import { Board, type BoardTab } from "./screens/Board.js";
 import { PrizeBoundary } from "./screens/PrizeBoundary.js";
 import { GameShell } from "./screens/GameShell.js";
 import { Hud, type Pop } from "./screens/Hud.js";
@@ -161,6 +161,7 @@ export function App(props: { device: Device }) {
   const [best, setBest] = useState(0);
   const [newBest, setNewBest] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [boardTab, setBoardTab] = useState<BoardTab>("week");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -701,6 +702,11 @@ export function App(props: { device: Device }) {
     setMode("start");
   }
 
+  function openBoard(tab: BoardTab) {
+    setBoardTab(tab);
+    setBoardOpen(true);
+  }
+
   /** From the leaderboard, which can also be open after a run: go by the start screen. */
   function onRankedOpen() {
     if (modeRef.current === "over") {
@@ -893,14 +899,12 @@ export function App(props: { device: Device }) {
         toBeat: attemptRef.current.toBeat,
         ranked: attemptRef.current.ranked !== undefined,
       } : null}
-      runCount={weekRuns.length}
       showHint={playing && runRef.current !== null && runRef.current.jumpCount < 5 && tip === null}
       touch={touch}
       pops={mode === "play" || (DEMO && mode === "start") ? pops : []}
       combo={mode === "play" ? snap.nearStreak : 0}
       tip={playing ? tip : null}
       flashPoints={mode === "play" && flashPoints}
-      onBoard={mode === "start" ? () => setBoardOpen(true) : undefined}
       onPause={playing ? pause : undefined}
     />
   ) : null;
@@ -947,6 +951,7 @@ export function App(props: { device: Device }) {
               onRace={beginRace}
               raceBroken={RACE_CODE !== null && rival === null}
               onSettings={() => setSettingsOpen(true)}
+              onBoard={() => openBoard("week")}
               onRanked={HAS_PRIZES ? () => setPrize({ kind: "ranked" }) : undefined}
               onPrizes={HAS_PRIZES ? () => setPrize({ kind: "list" }) : undefined}
             />
@@ -985,7 +990,8 @@ export function App(props: { device: Device }) {
               best={best}
               newBest={newBest}
               rank={rank}
-              onBoard={() => setBoardOpen(true)}
+              // The place on this card is among this device's runs, so show those.
+              onBoard={() => openBoard("mine")}
               still={settings.reduceMotion}
               onAgain={restart}
               onRace={canRace && kind === "practice" && !racing ? raceBest : undefined}
@@ -1008,6 +1014,7 @@ export function App(props: { device: Device }) {
           ) : null}
           {boardOpen ? (
             <Board
+              start={boardTab}
               title={snap?.modifierName ?? "Practice"}
               week={snap?.week ?? 0}
               rows={weekBoard(runs, snap?.week ?? 0, lastRunAt)}
@@ -1015,14 +1022,16 @@ export function App(props: { device: Device }) {
                 !HAS_PRIZES ? undefined : offline ? (
                   <p className="prize-quiet prize-waiting">{t("prizeOffline")}</p>
                 ) : (
-                  <Suspense fallback={<p className="prize-quiet prize-waiting">{t("prizeLoading")}</p>}>
-                    <LiveBoard
-                      onPlay={() => {
-                        setBoardOpen(false);
-                        onRankedOpen();
-                      }}
-                    />
-                  </Suspense>
+                  <PrizeBoundary offline={false} inline>
+                    <Suspense fallback={<p className="prize-quiet prize-waiting">{t("prizeLoading")}</p>}>
+                      <LiveBoard
+                        onPlay={() => {
+                          setBoardOpen(false);
+                          onRankedOpen();
+                        }}
+                      />
+                    </Suspense>
+                  </PrizeBoundary>
                 )
               }
               onClose={() => setBoardOpen(false)}
