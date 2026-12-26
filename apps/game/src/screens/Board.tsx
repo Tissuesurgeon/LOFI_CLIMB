@@ -1,5 +1,5 @@
 import { msUntilNextWeek } from "@lofi/sim";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { calendarWeek, formatAltitude, formatScore, type BoardRow } from "../game/practice.js";
 import { agoText, leftText } from "../game/scoreText.js";
 import { t } from "../i18n/index.js";
@@ -7,8 +7,7 @@ import { Icon } from "./ui.js";
 
 const TABS = [
   ["week", "tabWeek"],
-  ["crew", "tabCrew"],
-  ["season", "tabSeason"],
+  ["mine", "tabMine"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -66,9 +65,11 @@ function Podium(props: { rows: BoardRow[]; now: number }) {
   );
 }
 
-/** The weekly board. Until ranked runs exist it lists your own runs on this device, and says so. */
-export function Board(props: { title: string; week: number; rows: BoardRow[]; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("week");
+/** The weekly board: everyone's ranked runs from the server, and your own runs on this device. */
+export function Board(props: { title: string; week: number; rows: BoardRow[]; live?: ReactNode; onClose: () => void }) {
+  // Without a server there is only this device's list, so no tabs.
+  const tabs = props.live !== undefined;
+  const [tab, setTab] = useState<Tab>(tabs ? "week" : "mine");
   const [now] = useState(() => Date.now());
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -97,8 +98,7 @@ export function Board(props: { title: string; week: number; rows: BoardRow[]; on
     tabRefs.current[next]?.focus();
   }
 
-  const note =
-    tab === "crew" ? t("boardCrew") : tab === "season" ? t("boardSeason") : props.rows.length === 0 ? t("boardEmpty") : null;
+  const note = props.rows.length === 0 ? t("boardEmpty") : null;
 
   return (
     <div className="board-overlay">
@@ -111,7 +111,7 @@ export function Board(props: { title: string; week: number; rows: BoardRow[]; on
               <span className="chip">
                 {t("week")} {calendarWeek(props.week)}
               </span>
-              <span className="chip chip-blue">{props.title}</span>
+              {tab === "mine" ? <span className="chip chip-blue">{props.title}</span> : null}
               <span className="board-reset">
                 <Icon name="clock" />
                 {t("resetsIn")} {leftText(msUntilNextWeek(now))}
@@ -124,7 +124,7 @@ export function Board(props: { title: string; week: number; rows: BoardRow[]; on
             </svg>
           </button>
         </header>
-        <div className="tabs" role="tablist" aria-label={t("weeklyBoard")} onKeyDown={onTabKey}>
+        {tabs ? <div className="tabs tabs-2" role="tablist" aria-label={t("weeklyBoard")} onKeyDown={onTabKey}>
           {TABS.map(([id, label]) => (
             <button
               key={id}
@@ -142,9 +142,11 @@ export function Board(props: { title: string; week: number; rows: BoardRow[]; on
               {t(label)}
             </button>
           ))}
-        </div>
-        <div className="board-body" id="board-body" role="tabpanel" aria-labelledby={`board-tab-${tab}`}>
-          {note ? (
+        </div> : null}
+        <div className="board-body" id="board-body" {...(tabs ? { role: "tabpanel", "aria-labelledby": `board-tab-${tab}` } : {})}>
+          {tab === "week" ? (
+            props.live
+          ) : note ? (
             <div className="board-note">
               <img src="/art/runner/lofi-sit.webp" alt="" />
               <p>{note}</p>
@@ -168,7 +170,7 @@ export function Board(props: { title: string; week: number; rows: BoardRow[]; on
           )}
         </div>
         <p className="board-foot">
-          {t("yourRuns")} · {t("boardFoot")}
+          {tab === "week" ? t("rankedBody") : `${t("yourRuns")} · ${t("boardFoot")}`}
         </p>
       </section>
     </div>

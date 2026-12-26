@@ -10,6 +10,15 @@ export function challengeByObject(ctx: QueryCtx, objectId: string) {
     .unique();
 }
 
+/** The name a player picked, or null. */
+export async function nameOf(ctx: QueryCtx, address: string): Promise<string | null> {
+  const user = await ctx.db
+    .query("users")
+    .withIndex("by_address", (q) => q.eq("address", address))
+    .unique();
+  return user?.name ?? null;
+}
+
 export function playerRow(ctx: QueryCtx, challenge: string, player: string) {
   return ctx.db
     .query("players")

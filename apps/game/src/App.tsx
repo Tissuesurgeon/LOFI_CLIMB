@@ -67,10 +67,11 @@ import type { PrizeScreen } from "./prize/PrizeLayer.js";
 import { decodeRace, raceCodeFromHash, raceUrl, type Rival } from "./social/raceLink.js";
 
 type Mode = "start" | "play" | "over";
-/** A practice run on a fresh course, the day's shared course, or a try at a prize challenge. */
+/** A practice run on a fresh course, the day's shared course, or a run started on chain: a prize try or a ranked run. */
 type RunKind = "practice" | "daily" | "prize";
 
 const PrizeLayer = lazy(() => import("./prize/PrizeLayer.js"));
+const LiveBoard = lazy(() => import("./prize/LiveBoard.js"));
 /** Without a server address and a published contract the game is practice only. */
 const HAS_PRIZES = Boolean(import.meta.env.VITE_CONVEX_URL && import.meta.env.VITE_PRIZES);
 /** A shared challenge link (`?challenge=0x...`). */
@@ -636,7 +637,7 @@ export function App(props: { device: Device }) {
       current.sim.state.tick === 0 &&
       (wanted === undefined || current.seed === wanted);
     const run = attempt
-      ? startPrize(BigInt(attempt.seed), attempt.modifier, rulesOf(attempt))
+      ? startPrize(BigInt(attempt.seed), attempt.modifier, rulesOf(attempt), attempt.ranked?.objective ?? undefined)
       : reuse
         ? current
         : startPractice(bestRef.current, wanted);
@@ -698,6 +699,15 @@ export function App(props: { device: Device }) {
     overAtRef.current = 0;
     setSnap(null);
     setMode("start");
+  }
+
+  /** From the leaderboard, which can also be open after a run: go by the start screen. */
+  function onRankedOpen() {
+    if (modeRef.current === "over") {
+      kindRef.current = "prize";
+      leavePrizeRun();
+    }
+    setPrize({ kind: "ranked" });
   }
 
   function onPrizeScreen(next: PrizeScreen) {
@@ -878,7 +888,11 @@ export function App(props: { device: Device }) {
       snap={snap}
       best={kind === "prize" ? (attemptRef.current?.toBeat ?? 0) : best}
       practice={kind !== "prize"}
-      prize={kind === "prize" && attemptRef.current ? { title: attemptRef.current.title, toBeat: attemptRef.current.toBeat } : null}
+      prize={kind === "prize" && attemptRef.current ? {
+        title: attemptRef.current.title,
+        toBeat: attemptRef.current.toBeat,
+        ranked: attemptRef.current.ranked !== undefined,
+      } : null}
       runCount={weekRuns.length}
       showHint={playing && runRef.current !== null && runRef.current.jumpCount < 5 && tip === null}
       touch={touch}
@@ -933,6 +947,7 @@ export function App(props: { device: Device }) {
               onRace={beginRace}
               raceBroken={RACE_CODE !== null && rival === null}
               onSettings={() => setSettingsOpen(true)}
+              onRanked={HAS_PRIZES ? () => setPrize({ kind: "ranked" }) : undefined}
               onPrizes={HAS_PRIZES ? () => setPrize({ kind: "list" }) : undefined}
             />
           ) : null}
@@ -960,7 +975,7 @@ export function App(props: { device: Device }) {
               onResume={resume}
               onSettings={() => setSettingsOpen(true)}
               touch={touch}
-              note={kind === "prize" ? t("prizePauseNote") : null}
+              note={kind === "prize" ? t(attemptRef.current?.ranked ? "rankedPauseNote" : "prizePauseNote") : null}
             />
           ) : null}
           {mode === "play" && countdown > 0 ? <Countdown value={countdown} /> : null}
@@ -996,6 +1011,20 @@ export function App(props: { device: Device }) {
               title={snap?.modifierName ?? "Practice"}
               week={snap?.week ?? 0}
               rows={weekBoard(runs, snap?.week ?? 0, lastRunAt)}
+              live={
+                !HAS_PRIZES ? undefined : offline ? (
+                  <p className="prize-quiet prize-waiting">{t("prizeOffline")}</p>
+                ) : (
+                  <Suspense fallback={<p className="prize-quiet prize-waiting">{t("prizeLoading")}</p>}>
+                    <LiveBoard
+                      onPlay={() => {
+                        setBoardOpen(false);
+                        onRankedOpen();
+                      }}
+                    />
+                  </Suspense>
+                )
+              }
               onClose={() => setBoardOpen(false)}
             />
           ) : null}

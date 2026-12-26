@@ -18,6 +18,7 @@ import type * as indexer from "../indexer.js";
 import type * as jobs from "../jobs.js";
 import type * as limits from "../limits.js";
 import type * as model from "../model.js";
+import type * as ranked from "../ranked.js";
 
 import type {
   ApiFromModules,
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   jobs: typeof jobs;
   limits: typeof limits;
   model: typeof model;
+  ranked: typeof ranked;
 }>;
 
 /**

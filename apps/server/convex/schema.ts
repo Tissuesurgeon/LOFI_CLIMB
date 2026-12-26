@@ -61,6 +61,53 @@ export default defineSchema({
    */
   logs: defineTable({ player: v.id("players"), logHex: v.string() }).index("by_player", ["player"]),
 
+  /** The rules the contract drew for a ranked week. No row until someone starts its first run. */
+  weeks: defineTable({ week: v.number(), modifier: v.number(), objective: v.number() }).index("by_week", ["week"]),
+
+  /** One row per saved ranked run. The board shows each player's best run that is not false. */
+  ranked: defineTable({
+    run: v.string(),
+    week: v.number(),
+    player: v.string(),
+    seed: v.string(),
+    points: v.number(),
+    ticks: v.number(),
+    objectiveMet: v.boolean(),
+    score: v.number(),
+    logHex: v.string(),
+    verdict: v.optional(v.union(v.literal("true"), v.literal("false"))),
+    /** The replay did not match. */
+    bad: v.boolean(),
+    /** On the board and not replayed yet. */
+    unchecked: v.boolean(),
+    /** When to take a bad run off the contract's own board, or 0 with nothing to do. */
+    removeAtMs: v.number(),
+    /** Failed removals so far, and how long the contract's replay takes. */
+    removeFailures: v.number(),
+    replayTicks: v.number(),
+  })
+    .index("by_run", ["run"])
+    .index("by_player_score", ["week", "player", "bad", "score"])
+    .index("by_unchecked", ["unchecked"])
+    .index("by_remove", ["removeAtMs"]),
+
+  /**
+   * What the board shows, one small row per player and week, so reading 50
+   * places does not read 50 input logs.
+   */
+  places: defineTable({
+    week: v.number(),
+    player: v.string(),
+    ranked: v.id("ranked"),
+    score: v.number(),
+    points: v.number(),
+    objectiveMet: v.boolean(),
+    savedMs: v.number(),
+    verdict: v.optional(v.literal("true")),
+  })
+    .index("by_player", ["week", "player"])
+    .index("by_score", ["week", "score"]),
+
   /** Where event reading stopped, and which job is running. One row per name. */
   jobs: defineTable({
     name: v.string(),

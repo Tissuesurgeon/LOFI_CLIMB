@@ -19,3 +19,14 @@ export {
   type PrizeEvent,
   type TryClaim,
 } from "./prize.js";
+export {
+  challengeEntry,
+  parseChainEvent,
+  parseRankedEvent,
+  RANKED_LIMITS,
+  startRanked,
+  submitRun,
+  type ChainEvent,
+  type RankedEvent,
+  type RunClaim,
+} from "./ranked.js";

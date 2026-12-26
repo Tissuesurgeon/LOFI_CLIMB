@@ -1,10 +1,10 @@
 /**
- * Plays whole prize challenges on a local Sui network, through the real
+ * Plays ranked runs and whole prize challenges on a local Sui network, through the real
  * contract, the real Convex functions and the real checker.
  *
  *   sui start --force-regenesis --with-faucet      (one terminal)
  *   pnpm --filter @lofi/server exec convex dev     (another)
- *   pnpm exec tsx scripts/prize-e2e.ts
+ *   pnpm exec tsx scripts/prize-e2e.ts             (--ranked or --prizes for one part only)
  *
  * It publishes a COPY of the contract with short waiting times, so it finishes
  * in a few minutes. Nothing here touches testnet.
@@ -20,15 +20,17 @@ import {
   cancelChallenge,
   createChallenge,
   makeSuiClient,
-  parsePrizeEvent,
+  parseChainEvent,
   shares,
   SPLITS,
+  startRanked,
   startTry,
+  submitRun,
   submitTry,
+  type ChainEvent,
   type Deployment,
-  type PrizeEvent,
 } from "../packages/sdk/src/index.js";
-import { encodeLog, paramsFromVector, simulate } from "../packages/sim/src/index.js";
+import { applyModifier, DEFAULT_PARAMS, encodeLog, objectiveById, objectiveProgress, paramsFromVector, simulate, weekOf } from "../packages/sim/src/index.js";
 import { playRun } from "./lib/bot.js";
 
 const URL = "http://127.0.0.1:9000";
@@ -59,7 +61,7 @@ async function balance(key: Ed25519Keypair): Promise<bigint> {
 
 let dep: Deployment;
 
-async function run(signer: Ed25519Keypair, transaction: Transaction, label: string): Promise<PrizeEvent[]> {
+async function run(signer: Ed25519Keypair, transaction: Transaction, label: string): Promise<ChainEvent[]> {
   const result = await client.signAndExecuteTransaction({ signer, transaction, include: { events: true, effects: true } });
   const tx = result.Transaction ?? result.FailedTransaction;
   await client.waitForTransaction({ digest: tx.digest });
@@ -67,7 +69,7 @@ async function run(signer: Ed25519Keypair, transaction: Transaction, label: stri
   const net = Number(gas.computationCost) + Number(gas.storageCost) - Number(gas.storageRebate);
   console.log(`     ${label}: computation ${Number(gas.computationCost) / 1e9}, storage ${Number(gas.storageCost) / 1e9}, net ${net / 1e9} SUI`);
   if (result.FailedTransaction) throw new Error(`${label}: ${JSON.stringify(result.FailedTransaction.status.error)}`);
-  return tx.events.flatMap((e) => parsePrizeEvent(dep.packageId, e.eventType, e.json) ?? []);
+  return tx.events.flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []);
 }
 
 async function publish(signer: Ed25519Keypair): Promise<Deployment> {
@@ -149,6 +151,59 @@ async function until(id: string, ready: (v: View) => boolean, ms: number, player
   }
 }
 
+interface RankedBoard {
+  rules: { modifier: number; objective: number } | null;
+  rows: { player: string; score: number; checked: boolean }[];
+}
+
+/** Starts a ranked run, plays it in real time and saves it, adding `lie` points. */
+async function playRanked(who: Ed25519Keypair, obstacles: number, objective: () => number, lie = 0) {
+  const started = (await run(who, startRanked(dep), "start ranked")).find((e) => e.kind === "rankedStarted")!;
+  const at = Date.now();
+  const params = applyModifier(DEFAULT_PARAMS, started.modifier);
+  const log = encodeLog(playRun(BigInt(started.seed), params, { points: 1e9, obstacles }));
+  const result = simulate(BigInt(started.seed), started.modifier, log);
+  await wait(Math.max(0, (result.ticks * 1000) / 60 - 1_000 - (Date.now() - at)));
+  const objectiveMet = objectiveProgress(result, objective()) >= objectiveById(objective()).target;
+  const claim = { run: started.run, log, points: result.points + lie, ticks: result.ticks, objectiveMet };
+  const saved = (await run(who, submitRun(dep, claim), `save ranked ${result.ticks} ticks`)).find((e) => e.kind === "rankedSaved")!;
+  return saved.score;
+}
+
+async function rankedPart(alice: Ed25519Keypair, bob: Ed25519Keypair, cheat: Ed25519Keypair) {
+  const week = weekOf(Date.now());
+  const chainGame = async () => {
+    const { object } = await client.getObject({ objectId: dep.gameId, include: { json: true } });
+    return object.json as { objective: string; ranks: { player: string; score: string }[] };
+  };
+  const board = () => JSON.parse(convex("run", "ranked:board", JSON.stringify({ week }))) as RankedBoard;
+  // The first start draws the week, so the others wait for it.
+  const first = await playRanked(alice, 2, () => 3);
+  const objective = Number((await chainGame()).objective);
+  const [again, second] = await Promise.all([
+    playRanked(alice, 7, () => objective),
+    playRanked(bob, 4, () => objective),
+    playRanked(cheat, 3, () => objective, 5_000),
+  ]);
+  const best = Math.max(first, again);
+  const want = [[alice.toSuiAddress(), best], [bob.toSuiAddress(), second]].sort((a, b) => Number(b[1]) - Number(a[1]));
+  const same = (rows: readonly (readonly [string, number])[]) => JSON.stringify(rows) === JSON.stringify(want);
+  const ours = (b: RankedBoard) => b.rows.map((r) => [r.player, r.score] as const);
+  const onChain = async () => (await chainGame()).ranks.map((r) => [r.player, Number(r.score)] as const);
+  check("the cheat is on the contract's board at first", (await onChain()).some(([player]) => player === cheat.toSuiAddress()));
+  let seen = board();
+  let ranks = await onChain();
+  for (const stop = Date.now() + 150_000; Date.now() < stop; ) {
+    seen = board();
+    ranks = await onChain();
+    if (same(ours(seen)) && seen.rows.every((r) => r.checked) && same(ranks)) break;
+    await wait(3_000);
+  }
+  check("Convex read the week's rules", seen.rules?.objective === objective, JSON.stringify(seen.rules));
+  check("our board has the honest runs, replayed, and not the false one", same(ours(seen)) && seen.rows.every((r) => r.checked), JSON.stringify(ours(seen)));
+  check("the checker took the false run off the contract's board", same(ranks), JSON.stringify(ranks));
+}
+
 async function main() {
   const [maker, alice, bob, cheat, checker] = await Promise.all([wallet(), wallet(), wallet(), wallet(), wallet()]);
   const checkerBefore = await balance(checker);
@@ -160,6 +215,9 @@ async function main() {
   convex("env", "set", "CHECKER_KEY", checker.getSecretKey());
   // A cursor only fits the query that made it, and each publish is a new query.
   convex("run", "jobs:reset", "{}");
+
+  if (!process.argv.includes("--prizes")) await rankedPart(alice, bob, cheat);
+  if (process.argv.includes("--ranked")) return;
 
   const cancelled = await create(maker, 60_000, 1);
   const before = await balance(maker);
@@ -189,7 +247,8 @@ async function main() {
 
   await dear;
   // An empty board proves nothing: the save may not have been read yet. Barred does.
-  const caught = await until(long.id, (v) => v.mine?.barred === true, 130_000, cheat.toSuiAddress());
+  // If the prize falls due before the save is read, the checker holds off for a minute first.
+  const caught = await until(long.id, (v) => v.mine?.barred === true, 220_000, cheat.toSuiAddress());
   check("the checker removed the false score and barred its player", caught.mine?.barred === true && caught.rows.length === 0);
   const makerBefore = await balance(maker);
   const returned = await until(long.id, (v) => v.state === "paid", 150_000);

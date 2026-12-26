@@ -20,6 +20,7 @@ export function StartScreen(props: {
   raceBroken?: boolean;
   /** Left out when this build has no server. */
   onPrizes?: () => void;
+  onRanked?: () => void;
 }) {
   const rival = props.rival ?? null;
   if (rival && props.onRace) {
@@ -73,6 +74,11 @@ export function StartScreen(props: {
       {props.dailyFirst ? dailyButton : playButton}
       <div className="run-over-row">
         {props.dailyFirst ? playButton : dailyButton}
+        {props.onRanked ? (
+          <button type="button" className="secondary-btn" onClick={props.onRanked}>
+            {t("rankedOpen")}
+          </button>
+        ) : null}
         {props.onPrizes ? (
           <button type="button" className="secondary-btn" onClick={props.onPrizes}>
             {t("prizeTitle")}

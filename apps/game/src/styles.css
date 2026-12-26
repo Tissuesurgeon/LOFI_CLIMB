@@ -1408,6 +1408,14 @@ ul {
   font-size: var(--t-s);
 }
 
+.ranked-rules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
 .prize-stats,
 .stats.prize-stats:not(.stats-2) {
   grid-template-columns: repeat(3, minmax(0, 1fr));

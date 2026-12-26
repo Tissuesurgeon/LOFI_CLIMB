@@ -1,14 +1,15 @@
 # Demo script
 
-Three to five minutes, for the CLAY Hackathon III submission (YouTube preferred). Testnet SUI has no value: say that on camera.
+Three to four minutes, for the CLAY Hackathon III submission (the form allows 3 to 5, YouTube preferred). Testnet SUI has no value: say that on camera.
 
-1. **The pitch (20 s).** "Lofi's Climb is a free endless runner starring Lofi the Yeti. Every run is a deterministic simulation, so Sui can replay it and check the score."
-2. **Practice, no wallet (60 s).** Open the game and press Play. Jump a small snowball, hold for a high jump over a big one, duck under a mid owl. Land a near miss so "+50 near miss" shows. Point at the weekly challenge panel and its progress bar.
-3. **Run over (20 s).** Show the breakdown (distance, obstacles, near misses, snowflakes), "New best!" and Run again. Then press "Race your best" to show the ghost.
-4. **Phone and offline (30 s).** Show the phone layout with the JUMP and DUCK buttons. Turn the network off, reload, and play: practice still runs.
-5. **Weekly leaderboard (20 s).** Open it: the modifier chip, the Monday 00:00 UTC reset, the podium.
-6. **Connect Slush (30 s).** Connect on Testnet. The player pays their own testnet gas and the page never holds a key.
-7. **Ranked run on Sui (60 s, once ranked runs ship).** Start a ranked run: one approval draws the seed with `sui::random`. Play, then save: the Move module replays the input log and checks the points. Open the transaction on Suiscan and show the `RunVerified` event, then the board with your row.
-8. **Under the hood (20 s).** Show `packages/sim` and the golden vectors that pin TypeScript and Move together. Close on the package id and the repo link.
+Before recording: open https://energized-whale-634.convex.site on a laptop and a phone, with Slush on testnet and some testnet SUI. Set a prize challenge the day before with a short closing time, so there is a paid one to show.
 
-Do not show a private key, a seed phrase, or a balance as if it had value.
+1. **Gameplay first (30 s).** No talking over a title card. Jump a small snowball, hold to clear a big one, duck an owl, land a near miss, grab the golden ice star and smash through. "This is Lofi's Climb, a free endless runner starring Lofi the Yeti."
+2. **Phone (20 s).** The JUMP and DUCK buttons. Turn on flight mode and play again: practice needs no wallet and no internet.
+3. **Ranked run on Sui (60 s).** Press Ranked run and point at the week's trail and objective. Start: the wallet asks once, and the contract draws a random course with `sui::random`. Play, save, and show your row turn from "…" to a tick.
+4. **The proof (20 s).** Open the save transaction on Suiscan and show the `RunSubmitted` event with the points and the input log. "The whole run is in there. Anyone can replay it."
+5. **Catching a cheat (40 s).** Record this part on a local network with `pnpm exec tsx scripts/prize-e2e.ts --ranked`, and say so. A player claims 5,000 points too many. Show the last lines: the false run leaves our board, then the contract replays it and removes it.
+6. **Prize challenge (40 s).** Set one: name, prize in testnet SUI, paid places. The prize is locked in the contract. Then open the paid one and show that the winner was sent the prize. "Entry is free. The contract pays."
+7. **Close (15 s).** "The same integer simulation runs in TypeScript and in Move, held together by 240 recorded runs." Show the link and the repo.
+
+Do not show a private key, a recovery phrase, or a balance as if it had value.

@@ -3,17 +3,22 @@
  * score in a paid place is removed on chain, and prizes are paid when checking
  * ends. The wallet has no special rights: anyone can make the same calls.
  */
-import { fromHex, paramsFromVector, simulate } from "@lofi/sim";
+import { fromHex, paramsFromVector, simulate, weekOf } from "@lofi/sim";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { hasCheckerKey, hasContract, readRanks, send, type CheckerCall, type Rank } from "./chain";
+import { checkerBalance, hasCheckerKey, hasContract, readRanks, send, type CheckerCall, type Rank } from "./chain";
 import { board, challengeByObject, logRow } from "./model";
+import { checkRun } from "./ranked";
 
 const JOB = "checker";
 const BATCH = 20;
 const MAX_SENDS = 20;
+/** Gas of an on-chain replay: about 170 units a tick at 1,000 MIST a unit (contracts/GAS.md), rounded up. */
+const MIST_PER_TICK = 200_000n;
+/** Always left for paying prizes and checking their scores, which come first. */
+const PRIZE_RESERVE = 1_500_000_000n;
 
 export interface Claim {
   points: number;
@@ -150,6 +155,30 @@ async function pay(ctx: ActionCtx, challenge: string, top: Rank[], places: numbe
   await act(ctx, { kind: "settle", challenge });
 }
 
+/**
+ * Takes false ranked runs off the contract's board too. They have already left
+ * ours, so this waits whenever the wallet is needed for prizes.
+ */
+async function removeRanked(ctx: ActionCtx) {
+  const rows = await ctx.runQuery(internal.ranked.toRemove, { now: Date.now() });
+  for (const { id, week, player, replayTicks } of rows) {
+    // The contract clears its board when the next week starts.
+    let result: "done" | "failed" | "wait" = "done";
+    if (week === weekOf(Date.now())) {
+      if ((await checkerBalance()) < PRIZE_RESERVE + BigInt(replayTicks) * MIST_PER_TICK) result = "wait";
+      else {
+        try {
+          await send({ kind: "ranked", player });
+        } catch (error) {
+          result = "failed";
+          console.error(`checker could not remove the ranked run of ${player}:`, error instanceof Error ? error.message : error);
+        }
+      }
+    }
+    await ctx.runMutation(internal.ranked.removal, { id, result });
+  }
+}
+
 export const run = internalAction({
   args: {},
   handler: async (ctx) => {
@@ -163,7 +192,14 @@ export const run = internalAction({
         const isTrue = claimIsTrue(claim.best, claim.params);
         await ctx.runMutation(internal.checker.mark, { id: claim.id, points: claim.best.points, isTrue });
       }
-      more = claims.length === BATCH;
+      const ranked = await ctx.runQuery(internal.ranked.unchecked, {});
+      more = claims.length === BATCH || ranked.more;
+      for (const { run: saved, week } of ranked.claims) {
+        const checked = checkRun(saved, week);
+        await ctx.runMutation(internal.ranked.mark, { id: saved._id, ...checked });
+        // An older run of the player may now be on the board, waiting for its own replay.
+        if (!checked.isTrue) more = true;
+      }
       const jobs = await ctx.runQuery(internal.checker.due, { now: Date.now() });
       if (jobs.length > 0 && !hasCheckerKey()) note = "CHECKER_KEY is not set, so nothing is sent";
       else {
@@ -181,6 +217,7 @@ export const run = internalAction({
         }
         more ||= left <= 0;
       }
+      if (hasCheckerKey()) await removeRanked(ctx);
     } catch (error) {
       note = error instanceof Error ? error.message : "the checker stopped";
       console.error("checker:", note);

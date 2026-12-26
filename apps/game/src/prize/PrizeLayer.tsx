@@ -1,32 +1,37 @@
 /**
- * Everything about prize challenges that needs a wallet or the server. Loaded
- * only when a player opens it, so practice stays small and works offline.
+ * Everything about prize challenges and ranked runs that needs a wallet or the
+ * server. Loaded only when a player opens it, so practice stays small and works offline.
  */
 import { api } from "@lofi/server/api";
 import {
   cancelChallenge,
   createChallenge,
+  RANKED_LIMITS,
+  startRanked,
   startTry,
+  submitRun,
   submitTry,
+  type ChainEvent,
   type NewChallenge,
-  type PrizeEvent,
 } from "@lofi/sdk";
-import { fromHex } from "@lofi/sim";
+import { fromHex, weekOf } from "@lofi/sim";
 import type { Transaction } from "@mysten/sui/transactions";
 import { useDAppKit, useWalletConnection } from "@mysten/dapp-kit-react";
-import { ConvexProvider, ConvexReactClient, useAction, useMutation, useQuery } from "convex/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Device } from "../device/types.js";
 import { t } from "../i18n/index.js";
 import { ChallengeView } from "../screens/ChallengeView.js";
 import { Challenges, type ListTab } from "../screens/Challenges.js";
 import { CreateChallenge } from "../screens/CreateChallenge.js";
 import { PrizeOver, type SavedPlace } from "../screens/PrizeOver.js";
+import { RankedView } from "../screens/RankedView.js";
 import { WalletChoices } from "../screens/WalletChoices.js";
-import { sendProblem, type PrizeTry, type SendProblem } from "./prizeRun.js";
-import { sendPrize } from "./send.js";
+import { Server } from "./convex.js";
+import { metObjective, rankedTry, sendProblem, type PrizeTry, type SendProblem } from "./prizeRun.js";
+import { readWeek, sendPrize } from "./send.js";
 
-export type PrizeScreen = { kind: "list" } | { kind: "create" } | { kind: "challenge"; id: string } | { kind: "over"; attempt: PrizeTry };
+export type PrizeScreen = { kind: "ranked" } | { kind: "list" } | { kind: "create" } | { kind: "challenge"; id: string } | { kind: "over"; attempt: PrizeTry };
 
 export interface PrizeLayerProps {
   screen: PrizeScreen;
@@ -41,14 +46,11 @@ export interface PrizeLayerProps {
   still: boolean;
 }
 
-let client: ConvexReactClient | null = null;
-
 export default function PrizeLayer(props: PrizeLayerProps) {
-  client ??= new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
   return (
-    <ConvexProvider client={client}>
+    <Server>
       <Layer {...props} />
-    </ConvexProvider>
+    </Server>
   );
 }
 
@@ -96,12 +98,22 @@ function Layer(props: PrizeLayerProps) {
     };
   }, []);
 
-  const openId = screen.kind === "challenge" ? screen.id : screen.kind === "over" ? screen.attempt.challenge : null;
+  const openId = screen.kind === "challenge" ? screen.id : screen.kind === "over" ? screen.attempt.challenge || null : null;
   const rows = useQuery(api.challenges.list, screen.kind === "list" ? { tab } : "skip");
   const detail = useQuery(api.challenges.get, openId ? { id: openId, ...(me ? { player: me } : {}) } : "skip");
 
+  const overRanked = screen.kind === "over" ? screen.attempt.ranked : undefined;
+  const week = overRanked?.week ?? weekOf(now);
+  const ranked = useQuery(
+    api.ranked.board,
+    screen.kind === "ranked" || overRanked ? { week, ...(me ? { player: me } : {}) } : "skip",
+  );
+
+  const finished = screen.kind === "over" ? screen.attempt : null;
+  const bonus = useMemo(() => (finished && metObjective(finished) ? RANKED_LIMITS.objectiveBonus : 0), [finished]);
+
   /** Asks the wallet. Returns the events, or null after showing what went wrong. */
-  async function send(tx: Transaction): Promise<PrizeEvent[] | null> {
+  async function send(tx: Transaction): Promise<ChainEvent[] | null> {
     if (!config || busy) return null;
     setBusy(true);
     setProblem(null);
@@ -142,9 +154,40 @@ function Layer(props: PrizeLayerProps) {
     });
   }
 
+  async function playRanked() {
+    if (!config) return;
+    const events = await send(startRanked(config));
+    const started = events?.find((e) => e.kind === "rankedStarted");
+    if (!started) return;
+    // The week's first run draws the rules, so they come with it.
+    let objective = events?.find((e) => e.kind === "week")?.objective;
+    if (objective === undefined && started.week === week) objective = ranked?.rules?.objective;
+    if (objective === undefined) {
+      const read = await readWeek(config).catch(() => null);
+      if (read?.week === started.week) objective = read.objective;
+    }
+    // A wrong guess would make an honest run a false claim, so an unknown objective stays unknown.
+    const toBeat = started.week === week ? (ranked?.rows[0]?.score ?? null) : null;
+    props.onStart(rankedTry(started, objective ?? null, t("rankedTitle"), toBeat, Date.now()));
+  }
+
+  async function saveRanked(attempt: PrizeTry) {
+    const run = attempt.run;
+    if (!config || !run) return;
+    const before = ranked?.mine?.score ?? -1;
+    const objectiveMet = metObjective(attempt);
+    const claim = { run: attempt.tryId, log: fromHex(run.logHex), points: run.points, ticks: run.ticks, objectiveMet };
+    const events = await send(submitRun(config, claim));
+    const done = events?.find((e) => e.kind === "rankedSaved");
+    if (!done) return;
+    setSaved({ rank: done.rank, better: done.score > before, uncounted: !done.credited });
+    props.onSettled();
+  }
+
   async function save(attempt: PrizeTry) {
     const run = attempt.run;
     if (!config || !run) return;
+    if (attempt.ranked) return saveRanked(attempt);
     const before = detail?.rows.find((row) => row.player === attempt.player)?.points ?? -1;
     const claim = { challenge: attempt.challenge, tryId: attempt.tryId, log: fromHex(run.logHex), points: run.points, ticks: run.ticks };
     const events = await send(submitTry(config, claim));
@@ -174,10 +217,12 @@ function Layer(props: PrizeLayerProps) {
   ) : null;
 
   if (screen.kind === "over") {
+    const back: PrizeScreen = overRanked ? { kind: "ranked" } : { kind: "challenge", id: screen.attempt.challenge };
     return (
       <>
         <PrizeOver
           attempt={screen.attempt}
+          bonus={bonus}
           me={me}
           now={now}
           busy={busy || !config}
@@ -186,12 +231,12 @@ function Layer(props: PrizeLayerProps) {
           onSave={() => void save(screen.attempt)}
           onSee={() => {
             props.onSettled();
-            props.onScreen({ kind: "challenge", id: screen.attempt.challenge });
+            props.onScreen(back);
           }}
           onDrop={() => {
             if (!window.confirm(t("prizeDropSure"))) return;
             props.onSettled();
-            props.onScreen({ kind: "challenge", id: screen.attempt.challenge });
+            props.onScreen(back);
           }}
           connect={connect}
         />
@@ -201,7 +246,7 @@ function Layer(props: PrizeLayerProps) {
   }
 
   const title =
-    screen.kind === "list" ? t("prizeTitle") : screen.kind === "create" ? t("prizeCreate") : detail?.title || t("prizeUntitled");
+    screen.kind === "ranked" ? t("rankedTitle") : screen.kind === "list" ? t("prizeTitle") : screen.kind === "create" ? t("prizeCreate") : detail?.title || t("prizeUntitled");
   return (
     <div className="board-overlay">
       <div className="board-evening" aria-hidden="true" />
@@ -209,8 +254,8 @@ function Layer(props: PrizeLayerProps) {
         <header className="board-head">
           <div>
             <h2>{title}</h2>
-            {screen.kind === "list" ? (
-              <p className="prize-quiet">{t("prizeBody")}</p>
+            {screen.kind === "list" || screen.kind === "ranked" ? (
+              <p className="prize-quiet">{t(screen.kind === "list" ? "prizeBody" : "rankedBody")}</p>
             ) : (
               <button type="button" className="prize-back" onClick={() => props.onScreen({ kind: "list" })}>
                 ‹ {t("prizeBack")}
@@ -223,6 +268,12 @@ function Layer(props: PrizeLayerProps) {
             </svg>
           </button>
         </header>
+        {screen.kind === "ranked" ? (
+          <>
+            <RankedView board={ranked} me={me} now={now} busy={busy || !config} onPlay={() => void playRanked()} connect={connect} />
+            {me ? <BoardName key={me} address={me} /> : null}
+          </>
+        ) : null}
         {screen.kind === "list" ? (
           <>
             <Challenges

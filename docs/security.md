@@ -9,10 +9,15 @@ Testnet only. Testnet SUI has no value. The contract has not been audited: it ne
 - The creator cannot enter. Each try gets its own random course, so inputs cannot be copied between players. A try must be saved within 10 minutes of starting, and no sooner than the run takes to play.
 - A saved score is a claim with its inputs. `remove_false` replays it. A false one is removed and its player is barred from that challenge. A true one cannot be removed. Every removal leaves at least 30 more minutes of checking.
 
-## The server
+## Ranked runs
+
+- There is no prize on the weekly board. A saved run is a claim with its inputs, like a prize try, and `challenge` replays it and removes a false one.
+- The game's board hides a false run as soon as the server has replayed it. The contract's board may hold it until the server's wallet, or anyone else, sends `challenge`.
+- A false run does not bar its player: they can save an honest one.
+
 
 - The chain is the truth. Convex keeps a copy that can be rebuilt. A wrong copy can show a wrong board, but it cannot move a prize.
-- The checker holds one key, as a Convex secret. It has no special rights: it pays gas for `remove_false`, `relist` and `settle`, which anyone may call. Losing it costs the coins in that wallet.
+- The checker holds one key, as a Convex secret. It has no special rights: it pays gas for `remove_false`, `relist`, `settle` and `challenge`, which anyone may call. Losing it costs the coins in that wallet.
 - The public `refresh` action takes only a transaction digest, reads that transaction from the chain itself, and is rate limited.
 
 ## Sign-in
@@ -21,7 +26,7 @@ Only needed to pick a display name. The server makes a message with a single-use
 
 ## The page
 
-The game asks the player's own wallet to sign. It holds no key. An unsaved prize run is kept in the browser's storage: changing it there only makes a false claim, which the replay catches.
+The game asks the player's own wallet to sign. It holds no key. An unsaved prize or ranked run is kept in the browser's storage: changing it there only makes a false claim, which the replay catches.
 
 ## Known limits
 

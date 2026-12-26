@@ -1,16 +1,17 @@
 /** Everything that talks to Sui. Tests replace this module. */
 import { env } from "./env";
 import {
+  challengeEntry,
   DEPLOYED,
   loadDeployment,
   makeSuiClient,
-  parsePrizeEvent,
+  parseChainEvent,
   relist,
   removeFalse,
   settle,
   TESTNET_URL,
+  type ChainEvent,
   type Deployment,
-  type PrizeEvent,
 } from "@lofi/sdk";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import type { Transaction } from "@mysten/sui/transactions";
@@ -34,32 +35,32 @@ export function nodeUrl(): string {
 }
 
 export interface EventPage {
-  events: PrizeEvent[];
+  events: ChainEvent[];
   cursor: string | null;
   more: boolean;
 }
 
-/** The next page of our events after `cursor`, oldest first. */
-export async function readEvents(cursor: string | null): Promise<EventPage> {
+/** The next page of one contract part's events after `cursor`, oldest first. */
+export async function readEvents(cursor: string | null, module: "prize" | "game" = "prize"): Promise<EventPage> {
   const dep = deployment();
   const page = await makeSuiClient(nodeUrl()).listEvents({
-    filter: { emitModule: `${dep.packageId}::prize` },
+    filter: { emitModule: `${dep.packageId}::${module}` },
     order: "ascending",
     limit: 50,
     ...(cursor ? { after: cursor } : dep.checkpoint ? { startCheckpoint: dep.checkpoint } : {}),
   });
   return {
-    events: page.events.flatMap((e) => parsePrizeEvent(dep.packageId, e.eventType, e.json) ?? []),
+    events: page.events.flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []),
     cursor: page.endCursor ?? cursor,
     more: page.hasNextPage,
   };
 }
 
 /** Our events in one finished transaction. */
-export async function readTransaction(digest: string): Promise<PrizeEvent[]> {
+export async function readTransaction(digest: string): Promise<ChainEvent[]> {
   const dep = deployment();
   const result = await makeSuiClient(nodeUrl()).waitForTransaction({ digest, timeout: 15_000, include: { events: true } });
-  return (result.Transaction?.events ?? []).flatMap((e) => parsePrizeEvent(dep.packageId, e.eventType, e.json) ?? []);
+  return (result.Transaction?.events ?? []).flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []);
 }
 
 export interface Rank {
@@ -80,11 +81,24 @@ export type CheckerCall =
   | { kind: "relist"; challenge: string; player: string }
   | { kind: "settle"; challenge: string };
 
+/** Takes a false ranked run off the contract's weekly board. */
+export interface RankedCall {
+  kind: "ranked";
+  player: string;
+}
+
 export function hasCheckerKey(): boolean {
   return Boolean(env("CHECKER_KEY"));
 }
 
-function build(dep: Deployment, call: CheckerCall): Transaction {
+/** What the checker's wallet holds, in MIST. */
+export async function checkerBalance(): Promise<bigint> {
+  const owner = Ed25519Keypair.fromSecretKey(env("CHECKER_KEY") ?? "").toSuiAddress();
+  return BigInt((await makeSuiClient(nodeUrl()).getBalance({ owner })).balance.balance);
+}
+
+function build(dep: Deployment, call: CheckerCall | RankedCall): Transaction {
+  if (call.kind === "ranked") return challengeEntry(dep, call.player);
   if (call.kind === "remove") return removeFalse(dep, call.challenge, call.player);
   if (call.kind === "relist") return relist(dep, call.challenge, call.player);
   return settle(dep, call.challenge);
@@ -94,7 +108,7 @@ function build(dep: Deployment, call: CheckerCall): Transaction {
  * Signs with the checker's own wallet, which only pays gas: anyone may make
  * these calls. Throws if the transaction fails.
  */
-export async function send(call: CheckerCall): Promise<PrizeEvent[]> {
+export async function send(call: CheckerCall | RankedCall): Promise<ChainEvent[]> {
   const dep = deployment();
   const signer = Ed25519Keypair.fromSecretKey(env("CHECKER_KEY") ?? "");
   const client = makeSuiClient(nodeUrl());
@@ -105,5 +119,5 @@ export async function send(call: CheckerCall): Promise<PrizeEvent[]> {
   });
   if (result.FailedTransaction) throw new Error(result.FailedTransaction.status.error?.message ?? "the transaction failed");
   await client.waitForTransaction({ digest: result.Transaction.digest, timeout: 15_000 });
-  return (result.Transaction.events ?? []).flatMap((e) => parsePrizeEvent(dep.packageId, e.eventType, e.json) ?? []);
+  return (result.Transaction.events ?? []).flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []);
 }

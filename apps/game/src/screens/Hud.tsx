@@ -15,8 +15,8 @@ export function Hud(props: {
   snap: PracticeSnapshot;
   best: number;
   practice: boolean;
-  /** On a prize try: the challenge's name and the score to beat, in place of the weekly one. */
-  prize?: { title: string; toBeat: number | null } | null;
+  /** On a prize try: the challenge's name and the score to beat, in place of the weekly one. A ranked run keeps the week's objective. */
+  prize?: { title: string; toBeat: number | null; ranked?: boolean } | null;
   /** Runs on this week's board. */
   runCount: number;
   showHint: boolean;
@@ -38,7 +38,9 @@ export function Hud(props: {
           <div className="challenge-copy">
             <p className="challenge-label">
               {props.prize ? snap.modifierName : t("weeklyChallenge")}
-              {props.prize ? <span className="practice-tag prize-tag">{t("prizeTag")}</span> : null}
+              {props.prize ? (
+                <span className="practice-tag prize-tag">{t(props.prize.ranked ? "rankedTag" : "prizeTag")}</span>
+              ) : null}
               {props.practice ? <span className="practice-tag">{t("practiceTag")}</span> : null}
             </p>
             <p className={props.prize ? "challenge-title challenge-title-long" : "challenge-title"}>
@@ -46,7 +48,7 @@ export function Hud(props: {
             </p>
             {snap.powerLeft > 0 ? (
               <PowerMeter left={snap.powerLeft} total={snap.powerTicks} />
-            ) : props.prize ? (
+            ) : props.prize && !props.prize.ranked ? (
               <LeadMeter points={snap.points} toBeat={props.prize.toBeat} />
             ) : (
               <ChallengeMeter snap={snap} />

@@ -4,12 +4,16 @@ import {
   createChallenge,
   formatTestnetSui,
   loadDeployment,
+  parseChainEvent,
   parsePrizeEvent,
+  parseRankedEvent,
   parseTestnetSui,
   PRIZE_LIMITS,
   shares,
   SPLITS,
+  startRanked,
   startTry,
+  submitRun,
   type NewChallenge,
 } from "./index.js";
 
@@ -79,6 +83,14 @@ describe("transactions", () => {
     expect(commands.map((c) => c.$kind)).toEqual(["MoveCall"]);
   });
 
+  it("puts nothing after a ranked run's draw either, and saves with one call", () => {
+    expect(startRanked(dep).getData().commands.map((c) => c.$kind)).toEqual(["MoveCall"]);
+    const save = submitRun(dep, { run: `0x${"c".repeat(64)}`, log: new Uint8Array([1]), points: 5, ticks: 6, objectiveMet: true }).getData();
+    expect(save.commands).toHaveLength(1);
+    expect(save.commands[0]!.MoveCall).toMatchObject({ package: PKG, module: "game", function: "submit_run" });
+    expect(save.inputs).toHaveLength(7);
+  });
+
   it("locks the prize from the creator's own coin", () => {
     expect(createChallenge(dep, good).getData().commands.map((c) => c.$kind)).toEqual(["SplitCoins", "MoveCall"]);
   });
@@ -96,5 +108,20 @@ describe("events", () => {
   it("ignores other packages and other events", () => {
     expect(parsePrizeEvent(PKG, `${OBJ}::prize::TrySubmitted`, {})).toBeNull();
     expect(parsePrizeEvent(PKG, `${PKG}::game::RunStarted`, {})).toBeNull();
+  });
+
+  it("reads the ranked events, and sorts out which contract part sent one", () => {
+    const saved = parseRankedEvent(PKG, `${PKG}::game::RunSubmitted`, {
+      run: OBJ, player: OBJ, week: "2974", seed: "7", modifier: "2", points: "542", ticks: "1911",
+      objective_met: true, score: "1042", credited: true, rank: "1", log: "hAVh",
+    });
+    expect(saved).toEqual({
+      kind: "rankedSaved", run: OBJ, player: OBJ, week: 2974, seed: "7", points: 542, ticks: 1911,
+      objectiveMet: true, score: 1042, credited: true, rank: 1, logHex: "840561",
+    });
+    const week = { week: "2974", seed: "7", modifier: "2", objective: "4" };
+    expect(parseChainEvent(PKG, `${PKG}::game::WeekStarted`, week)).toEqual({ kind: "week", week: 2974, modifier: 2, objective: 4 });
+    expect(parseChainEvent(PKG, `${PKG}::prize::ChallengeCancelled`, { challenge: OBJ })?.kind).toBe("cancelled");
+    expect(parseChainEvent(PKG, `${OBJ}::game::WeekStarted`, week)).toBeNull();
   });
 });

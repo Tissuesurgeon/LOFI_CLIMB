@@ -44,11 +44,19 @@ export const saveCursor = internalMutation({
 
 /**
  * Forgets where reading stopped, so the next read starts again. Needed after
- * publishing a new package: `npx convex run jobs:reset`.
+ * publishing a new package: `npx convex run jobs:reset`. The weekly board belongs
+ * to the old package's contract, so it is cleared. Run it again if it says "more".
  */
 export const reset = internalMutation({
   args: {},
   handler: async (ctx) => {
     for (const row of await ctx.db.query("jobs").collect()) await ctx.db.delete(row._id);
+    let left = 0;
+    for (const table of ["weeks", "places", "ranked"] as const) {
+      const rows = await ctx.db.query(table).take(200);
+      for (const row of rows) await ctx.db.delete(row._id);
+      left = Math.max(left, rows.length);
+    }
+    return left === 200 ? "more" : "done";
   },
 });

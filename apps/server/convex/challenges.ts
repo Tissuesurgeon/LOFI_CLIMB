@@ -2,17 +2,9 @@ import { v } from "convex/values";
 import { query, internalMutation, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { deployment, hasContract, nodeUrl } from "./chain";
-import { board, challengeByObject, playerRow } from "./model";
+import { board, challengeByObject, nameOf, playerRow } from "./model";
 
 const LIST = 50;
-
-async function nameOf(ctx: QueryCtx, address: string): Promise<string | null> {
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_address", (q) => q.eq("address", address))
-    .unique();
-  return user?.name ?? null;
-}
 
 async function summary(ctx: QueryCtx, c: Doc<"challenges">) {
   return {

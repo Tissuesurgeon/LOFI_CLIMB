@@ -149,18 +149,7 @@ If the faucet is slow or rate limited, a friend can send some testnet SUI.
 
 ## 11. CLAY Hackathon III submission checklist
 
-Prepare these (⚠️ check the hackathon page for the current required fields and the deadline):
-
-- [ ] **Project title:** Lofi's Climb
-- [ ] **Description:** a short pitch (free push-your-luck climb across 15 ledges, Sui on-chain randomness, streaks, missions and weekly seasons, no wagering, testnet only, bring your own wallet)
-- [ ] **Logo, 1:1:** `public/logo-1024.png` (1024×1024). Only use official Lofi art with written permission
-- [ ] **Public GitHub repo** URL, with the README for judges (prompt 25)
-- [ ] **Demo video, 3 to 5 minutes** (YouTube or similar): follow `docs/demo-script.md`: the pitch, a full run on a phone and a desktop, the on-chain proof screen, the Suiscan transaction, a ghost challenge
-- [ ] Optional: **website** URL (the deployed game)
-- [ ] Optional: **docs** (the repo's `docs/` folder)
-- [ ] Optional: **testnet Package ID** with the Suiscan link
-- [ ] The deployed game works on the day: do a fresh deploy and a full run right before submitting
-- [ ] Confirm the Lofi IP position (the team owns Lofi the Yeti) if you use official art
+See [submission.md](submission.md) for the fields and [demo-script.md](demo-script.md) for the video.
 
 ## 12. Things I couldn't verify (check before relying on them)
 

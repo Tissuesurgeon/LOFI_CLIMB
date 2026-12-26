@@ -102,6 +102,8 @@ export interface PracticeRun {
   readonly recorder: LogRecorder;
   readonly week: number;
   readonly startedAt: number;
+  /** The week's objective on a ranked run. Otherwise the seed decides it. */
+  readonly objective?: number;
   best: number;
   jumpCount: number;
 }
@@ -160,8 +162,9 @@ export function startPractice(best: number, seed = weekPracticeSeed(weekOf(Date.
 }
 
 /** A try at a prize challenge: the contract's seed and the challenge's own rules. */
-export function startPrize(seed: bigint, modifier: number, params: Params): PracticeRun {
+export function startPrize(seed: bigint, modifier: number, params: Params, objective?: number): PracticeRun {
   return {
+    ...(objective === undefined ? {} : { objective }),
     seed,
     modifier,
     params,
@@ -192,7 +195,7 @@ export function tickPractice(run: PracticeRun, actions: readonly Action[]): RunE
 
 export function snapshotOf(run: PracticeRun): PracticeSnapshot {
   const result = resultOf(run.sim);
-  const { objective } = weekFromSeed(run.seed);
+  const objective = run.objective ?? weekFromSeed(run.seed).objective;
   const obj = OBJECTIVES[objective]!;
   const progress = objectiveProgress(result, objective);
   const label = objectiveText(obj.stat, obj.target);
@@ -222,7 +225,7 @@ export function snapshotOf(run: PracticeRun): PracticeSnapshot {
 }
 
 
-function objectiveText(stat: string, target: number): string {
+export function objectiveText(stat: string, target: number): string {
   if (stat === "owls") return `${target} owls dodged`;
   if (stat === "boulders") return `${target} big snowballs cleared`;
   if (stat === "snowflakes") return `${target} snowflakes`;

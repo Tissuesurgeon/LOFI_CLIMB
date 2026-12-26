@@ -1,5 +1,5 @@
-import type { PrizeEvent } from "@lofi/sdk";
-import { applyModifier, DEFAULT_PARAMS, paramsToVector, simulate } from "@lofi/sim";
+import type { ChainEvent, PrizeEvent, RankedEvent } from "@lofi/sdk";
+import { applyModifier, DEFAULT_PARAMS, paramsToVector, simulate, weekOf } from "@lofi/sim";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import * as chain from "../convex/chain";
 import { claimIsTrue, sameWinners } from "../convex/checker";
+import { checkRun } from "../convex/ranked";
 import schema from "../convex/schema";
 
 vi.mock("../convex/chain", () => ({
@@ -15,6 +16,7 @@ vi.mock("../convex/chain", () => ({
   readEvents: vi.fn(),
   readTransaction: vi.fn(),
   readRanks: vi.fn(),
+  checkerBalance: vi.fn(async () => 10_000_000_000n),
   hasCheckerKey: vi.fn(() => true),
   hasContract: vi.fn(() => true),
   send: vi.fn(),
@@ -76,7 +78,7 @@ function setup() {
 type T = ReturnType<typeof setup>;
 
 /** Applies events and runs the checker they schedule. */
-async function apply(t: T, ...events: PrizeEvent[]) {
+async function apply(t: T, ...events: ChainEvent[]) {
   await t.mutation(internal.indexer.apply, { events });
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 }
@@ -302,6 +304,135 @@ describe("paying", () => {
     expect(sameWinners([a], [{ player: "0xc", points: 11 }, a], 1)).toBe(false);
     expect(sameWinners([], [], 2)).toBe(true);
     expect(sameWinners([], [a], 2)).toBe(false);
+  });
+});
+
+describe("ranked runs", () => {
+  const WEEK = weekOf(NOW);
+  /** No modifier, and "3 near misses in a row" as the objective. */
+  const week: RankedEvent = { kind: "week", week: WEEK, modifier: 0, objective: 4 };
+  let nextRun = 0;
+  const ranked = (player: string, claim: typeof MID, more: Partial<Extract<RankedEvent, { kind: "rankedSaved" }>> = {}): RankedEvent => ({
+    kind: "rankedSaved",
+    run: `0xr${(nextRun += 1)}`,
+    player,
+    week: WEEK,
+    objectiveMet: false,
+    score: claim.points,
+    credited: true,
+    rank: 1,
+    ...claim,
+    ...more,
+  });
+  const boardOf = async (t: T, at = WEEK, player?: string) => t.query(api.ranked.board, { week: at, ...(player ? { player } : {}) });
+  const listed = async (t: T) => (await boardOf(t)).rows.map((row) => [row.player, row.score, row.checked]);
+  const removals = () => vi.mocked(chain.send).mock.calls.map(([call]) => call).filter((call) => call.kind === "ranked");
+
+  it("has no rules until the week's first run", async () => {
+    const t = setup();
+    expect(await boardOf(t)).toEqual({ rules: null, rows: [], mine: null });
+    await apply(t, week);
+    expect((await boardOf(t)).rules).toEqual({ modifier: 0, objective: 4 });
+  });
+
+  it("shows each player's best run, replayed, and the same when events are read twice", async () => {
+    const t = setup();
+    const events = [week, ranked("0xa", SHORT), ranked("0xb", SHORT), ranked("0xa", MID), ranked("0xa", SHORT)];
+    await apply(t, ...events);
+    await apply(t, ...events);
+    expect(await listed(t)).toEqual([["0xa", 540, true], ["0xb", 14, true]]);
+    expect((await boardOf(t, WEEK, "0xb")).mine).toEqual({ score: 14 });
+    expect(removals()).toEqual([]);
+  });
+
+  it("keeps the earlier of a player's two equal runs", async () => {
+    const t = setup();
+    const first = ranked("0xa", MID);
+    await apply(t, week, first, ranked("0xb", MID), ranked("0xa", MID));
+    expect(await listed(t)).toEqual([["0xa", 540, true], ["0xb", 540, true]]);
+  });
+
+  it("drops a false run at once, on chain too, and gives the place back to the player's true one", async () => {
+    const t = setup();
+    await apply(t, week, ranked("0xa", SHORT), ranked("0xa", { ...MID, points: 9_000 }), ranked("0xb", { ...MID, points: 8_000 }));
+    expect(await listed(t)).toEqual([["0xa", 14, true]]);
+    vi.setSystemTime(Date.now() + 1_000);
+    await t.action(internal.checker.run, {});
+    expect(removals()).toEqual([{ kind: "ranked", player: "0xa" }, { kind: "ranked", player: "0xb" }]);
+  });
+
+  it("does not bring a false run back when its event is read again", async () => {
+    const t = setup();
+    const claim = ranked("0xa", { ...MID, points: 9_000 });
+    await apply(t, week, claim);
+    await apply(t, claim);
+    expect(await listed(t)).toEqual([]);
+    expect(removals()).toHaveLength(1);
+  });
+
+  it("checks the objective claim, and lets a player leave the bonus out", () => {
+    const run = { ...MID, objectiveMet: false };
+    const result = simulate(BigInt(MID.seed), 0, []);
+    expect(result.points).not.toBe(MID.points);
+    // 5 owls is out of reach for this short run; 540 points is far from 3,000.
+    for (const objective of [0, 3]) {
+      expect(checkRun(run, { modifier: 0, objective }).isTrue).toBe(true);
+      expect(checkRun({ ...run, objectiveMet: true }, { modifier: 0, objective }).isTrue).toBe(false);
+    }
+    expect(checkRun({ ...run, ticks: 100 }, { modifier: 0, objective: 0 }).isTrue).toBe(false);
+    expect(checkRun({ ...run, logHex: "8080" }, { modifier: 0, objective: 0 }).isTrue).toBe(false);
+  });
+
+  it("saves the wallet for prizes: with little gas a false run only leaves our board, for now", async () => {
+    const t = setup();
+    vi.mocked(chain.checkerBalance).mockResolvedValue(1_500_000_000n);
+    await apply(t, week, ranked("0xa", { ...MID, points: 9_000 }));
+    expect(await listed(t)).toEqual([]);
+    expect(removals()).toEqual([]);
+    vi.mocked(chain.checkerBalance).mockResolvedValue(10_000_000_000n);
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    await t.action(internal.checker.run, {});
+    expect(removals()).toHaveLength(1);
+  });
+
+  it("stops after a few failed removals, and sends none once the week is over", async () => {
+    const t = setup();
+    vi.mocked(chain.send).mockRejectedValue(new Error("the replay matches"));
+    await apply(t, week, ranked("0xa", { ...MID, points: 9_000 }));
+    for (let i = 0; i < 10; i += 1) {
+      vi.setSystemTime(Date.now() + 40 * 60_000);
+      await t.action(internal.checker.run, {});
+    }
+    expect(removals()).toHaveLength(5);
+    await apply(t, ranked("0xb", { ...MID, points: 9_000 }, { week: WEEK - 1 }), { ...week, week: WEEK - 1 });
+    await t.action(internal.checker.run, {});
+    expect(removals()).toHaveLength(5);
+  });
+
+  it("starts an empty board each week and leaves out a run saved too late", async () => {
+    const t = setup();
+    await apply(t, week, ranked("0xa", MID), { ...week, week: WEEK + 1, modifier: 3 }, ranked("0xb", MID, { credited: false }));
+    expect(await listed(t)).toEqual([["0xa", 540, true]]);
+    expect(await boardOf(t, WEEK + 1)).toEqual({ rules: { modifier: 3, objective: 4 }, rows: [], mine: null });
+  });
+
+  it("clears the old contract's board on a reset", async () => {
+    const t = setup();
+    await apply(t, week, ranked("0xa", MID));
+    expect(await t.mutation(internal.jobs.reset, {})).toBe("done");
+    expect(await boardOf(t)).toEqual({ rules: null, rows: [], mine: null });
+  });
+
+  it("reads ranked events from their own saved place", async () => {
+    const t = setup();
+    const read = vi.mocked(chain.readEvents);
+    read.mockResolvedValueOnce({ events: [week, ranked("0xa", SHORT)], cursor: "g1", more: false });
+    read.mockResolvedValue({ events: [], cursor: null, more: false });
+    await t.action(internal.indexer.pullRanked, {});
+    await t.action(internal.indexer.pull, {});
+    await t.action(internal.indexer.pullRanked, {});
+    expect(read.mock.calls).toEqual([[null, "game"], [null, "prize"], ["g1", "game"]]);
+    expect((await boardOf(t)).rows).toHaveLength(1);
   });
 });
 

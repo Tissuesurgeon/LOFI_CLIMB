@@ -1,6 +1,6 @@
 /** Prize challenges: limits, transactions and events of `lofi_jump::prize`. */
-import { fromBase64 } from "@mysten/sui/utils";
 import { Transaction } from "@mysten/sui/transactions";
+import { hexOf, list, num, str, type Json } from "./eventJson.js";
 import type { Deployment } from "./ids.js";
 
 /** The limits `prize.move` enforces. */
@@ -176,18 +176,6 @@ export type PrizeEvent =
   | { kind: "relisted"; challenge: string; player: string }
   | { kind: "settled"; challenge: string; players: string[]; amounts: string[]; returned: string }
   | { kind: "cancelled"; challenge: string };
-
-type Json = Record<string, unknown>;
-
-const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-const num = (v: unknown) => Number(str(v));
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-
-/** A `vector<u8>` comes as base64 text or as a list of numbers, depending on the node. */
-function hexOf(v: unknown): string {
-  const bytes = typeof v === "string" ? fromBase64(v) : Uint8Array.from(list(v).map(num));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** Reads one of our events, or null for any other event. The package must be ours. */
 export function parsePrizeEvent(packageId: string, eventType: string, json: Json | null | undefined): PrizeEvent | null {
