@@ -11,7 +11,7 @@ CLAY Hackathon III, track "Build a mini-game featuring Lofi". Form: https://hack
 | Demo video, 3 to 5 min | yes | record [demo-script.md](demo-script.md), upload to YouTube |
 | Website | optional | https://energized-whale-634.convex.site |
 | Additional documentation | optional | the README and this `docs/` folder |
-| Package ID | optional | `packageId` in `deployments/testnet.json`, after `pnpm run deploy:contract` |
+| Package ID | optional | `0xca285d1a854fc75636ed05ff99e2f6143c9bdb8f213510ba339d55575fe1fb2e` (Sui testnet) |
 
 Before submitting:
 

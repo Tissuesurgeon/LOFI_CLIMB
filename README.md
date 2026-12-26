@@ -8,6 +8,8 @@ It is a responsive browser game. It installs to a phone's home screen and practi
 
 **Play it: https://energized-whale-634.convex.site**
 
+The contract on Sui testnet: [`0xca285d…e1fb2e`](https://suiscan.xyz/testnet/object/0xca285d1a854fc75636ed05ff99e2f6143c9bdb8f213510ba339d55575fe1fb2e)
+
 ## Try it in 60 seconds
 
 1. Open the link on a phone or a laptop and press **Play**. No wallet needed.
@@ -66,7 +68,7 @@ Ranked runs build on that. The run seed is drawn with `sui::random`, and the run
 
 Saving is cheap because the on-chain replay runs only when someone doubts a score: `game::challenge` (ranked) and `prize::remove_false` (prizes) replay the run and remove it if the claim was wrong.
 
-Status: practice, weekly ranked runs and prize challenges are built and tested on a local Sui network. The testnet ids are in [deployments/testnet.json](deployments/testnet.json).
+Status: practice, weekly ranked runs and prize challenges are live on Sui testnet. The ids are in [deployments/testnet.json](deployments/testnet.json).
 
 ## Wallet
 
