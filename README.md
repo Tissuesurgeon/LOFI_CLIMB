@@ -8,7 +8,7 @@ It is a responsive browser game. It installs to a phone's home screen and the fr
 
 **Play it: https://energized-whale-634.convex.site**
 
-The contract on Sui testnet: [`0x1b7a6a…1147e3`](https://suiscan.xyz/testnet/object/0x1b7a6adefaaadb5e3deff3514f06f312eea9eb47ce76460008ffc46e9d1147e3)
+The contract on Sui testnet: [`0x6ff183…4a2772`](https://suiscan.xyz/testnet/object/0x6ff183dcab398a1dd7e2f9d11d734b5f4f110d7d9737b9c7433857b22d4a2772)
 
 ## Try it in 60 seconds
 
@@ -44,7 +44,7 @@ The trail speeds up as you climb. Every 700 m the sky changes: day, dusk, night,
 | | Daily | Weekly |
 | --- | --- | --- |
 | Round (UTC) | midnight to midnight | Monday to Monday, 00:00 |
-| Runs per entry | 3 | 10 |
+| Runs per entry | 10 | 30 |
 | Entry closes | 15 minutes before the end | 15 minutes before the end |
 | Scores are checked for | 30 minutes | 1 hour |
 
@@ -126,7 +126,7 @@ Node 22 and pnpm 11. `VITE_BURNER_WALLET=true` is for local development only.
 
 ## Testing
 
-`pnpm -r test` covers the sim (including the golden vectors), the SDK, the game and the server. `scripts/contest-e2e.ts` plays whole rounds, a cheat and a refund included, on a local Sui network. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
+`pnpm -r test` covers the sim (including the golden vectors), the SDK, the game and the server. `scripts/contest-e2e.ts` plays whole rounds, a cheat and a refund included, on a local Sui network. `scripts/upgrade-e2e.ts` upgrades the contract in the middle of a round. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
 
 ## Fairness
 

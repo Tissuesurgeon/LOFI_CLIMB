@@ -566,16 +566,16 @@ fun runs(kind: u8, count: u64) {
 }
 
 #[test]
-fun a_daily_entry_buys_three_runs() { runs(DAILY, 3) }
+fun a_daily_entry_buys_ten_runs() { runs(DAILY, 10) }
 
 #[test, expected_failure(abort_code = contest::ENoRunsLeft)]
-fun a_daily_entry_does_not_buy_four() { runs(DAILY, 4) }
+fun a_daily_entry_does_not_buy_eleven() { runs(DAILY, 11) }
 
 #[test]
-fun a_weekly_entry_buys_ten_runs() { runs(WEEKLY, 10) }
+fun a_weekly_entry_buys_thirty_runs() { runs(WEEKLY, 30) }
 
 #[test, expected_failure(abort_code = contest::ENoRunsLeft)]
-fun a_weekly_entry_does_not_buy_eleven() { runs(WEEKLY, 11) }
+fun a_weekly_entry_does_not_buy_thirty_one() { runs(WEEKLY, 31) }
 
 #[test]
 fun the_best_run_counts() {

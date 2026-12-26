@@ -23,7 +23,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 export function deployment(): Deployment {
   return loadDeployment({
     ...DEPLOYED,
-    ...(env("PACKAGE_ID") ? { packageId: env("PACKAGE_ID"), checkpoint: "" } : {}),
+    ...(env("PACKAGE_ID") ? { packageId: env("PACKAGE_ID"), originalId: env("ORIGINAL_ID") ?? "", checkpoint: "" } : {}),
     ...(env("GAME_ID") ? { gameId: env("GAME_ID") } : {}),
     ...(env("ARENA_ID") ? { arenaId: env("ARENA_ID") } : {}),
   });
@@ -48,13 +48,14 @@ export interface EventPage {
 export async function readEvents(cursor: string | null): Promise<EventPage> {
   const dep = deployment();
   const page = await makeSuiClient(nodeUrl()).listEvents({
-    filter: { emitModule: `${dep.packageId}::contest` },
+    // By type, because after an upgrade the emitting package changes and the type does not.
+    filter: { eventType: `${dep.originalId}::contest` },
     order: "ascending",
     limit: 50,
     ...(cursor ? { after: cursor } : dep.checkpoint ? { startCheckpoint: dep.checkpoint } : {}),
   });
   return {
-    events: page.events.flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []),
+    events: page.events.flatMap((e) => parseChainEvent(dep.originalId, e.eventType, e.json) ?? []),
     cursor: page.endCursor ?? cursor,
     more: page.hasNextPage,
   };
@@ -64,7 +65,7 @@ export async function readEvents(cursor: string | null): Promise<EventPage> {
 export async function readTransaction(digest: string): Promise<ChainEvent[]> {
   const dep = deployment();
   const result = await makeSuiClient(nodeUrl()).waitForTransaction({ digest, timeout: 15_000, include: { events: true } });
-  return (result.Transaction?.events ?? []).flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []);
+  return (result.Transaction?.events ?? []).flatMap((e) => parseChainEvent(dep.originalId, e.eventType, e.json) ?? []);
 }
 
 export interface Rank {
@@ -133,5 +134,5 @@ export async function send(call: CheckerCall): Promise<ChainEvent[]> {
   });
   if (result.FailedTransaction) throw new Error(result.FailedTransaction.status.error?.message ?? "the transaction failed");
   await client.waitForTransaction({ digest: result.Transaction.digest, timeout: 15_000 });
-  return (result.Transaction.events ?? []).flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []);
+  return (result.Transaction.events ?? []).flatMap((e) => parseChainEvent(dep.originalId, e.eventType, e.json) ?? []);
 }

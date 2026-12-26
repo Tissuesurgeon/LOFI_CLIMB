@@ -82,8 +82,8 @@ const DAY_MS: u64 = 86_400_000;
 const WEEK_MS: u64 = 604_800_000;
 /// Weeks start on Monday 00:00 UTC; 1970-01-01 was a Thursday.
 const WEEK_SHIFT_MS: u64 = 259_200_000;
-const DAILY_RUNS: u64 = 3;
-const WEEKLY_RUNS: u64 = 10;
+const DAILY_RUNS: u64 = 10;
+const WEEKLY_RUNS: u64 = 30;
 const DAILY_CHECK_MS: u64 = 1_800_000;
 const WEEKLY_CHECK_MS: u64 = 3_600_000;
 /// Entry closes this long before the end, so a new player still has time to play.

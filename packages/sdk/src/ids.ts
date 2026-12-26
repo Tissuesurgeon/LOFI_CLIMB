@@ -1,6 +1,9 @@
 /** Public ids of the published package. Passed in, so this module stays free of Node APIs. */
 export interface Deployment {
+  /** The newest version of the package: calls go here. */
   packageId: string;
+  /** The first version. Sui names our types and events after it, whichever version made them. */
+  originalId: string;
   /** The shared `game::Game`: the rules table and the pause switch. */
   gameId: string;
   /** The shared `contest::Arena`: the rounds, the next entry fee and the treasury address. */
@@ -21,8 +24,10 @@ export function loadDeployment(json: unknown): Deployment {
   for (const key of ["packageId", "gameId", "arenaId"]) {
     if (!ID.test(text(key) ?? "")) throw new Error(`deployment is missing ${key}`);
   }
+  if (text("originalId") && !ID.test(text("originalId")!)) throw new Error("deployment has a bad originalId");
   return {
     packageId: text("packageId")!,
+    originalId: text("originalId") ?? text("packageId")!,
     gameId: text("gameId")!,
     arenaId: text("arenaId")!,
     adminCapId: text("adminCapId"),

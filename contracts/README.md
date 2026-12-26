@@ -18,7 +18,7 @@ The Move package behind challenge mode in Lofi's Climb. Testnet only. Players si
 ## How a round works
 
 1. **`open_round`** opens the current day's or week's round, once. Anyone can call it. The times and the trail come from the calendar. The fee, the treasury address and the rules table are copied in, so later changes cannot touch them.
-2. **`join`** takes exactly the entry fee, once per player, until 15 minutes before the end. It buys 3 runs in a daily round and 10 in a weekly one.
+2. **`join`** takes exactly the entry fee, once per player, until 15 minutes before the end. It buys 10 runs in a daily round and 30 in a weekly one.
 3. **`start_run`** is a private `entry` function. It draws a new course with `sui::random` and gives an `Attempt` that cannot be transferred.
 4. **`submit_run`** takes the inputs, points and ticks, before the round ends and within 10 minutes of the start. Runs end at 7,200 ticks (2 minutes). Each player's best stays on a 50-place board. Between equal scores, the earlier save is first.
 5. **`remove_false`** replays a player's saved run. If it does not match, the score goes and the player is barred. If it does, the call fails and nothing changes. Checking then lasts at least 30 more minutes.

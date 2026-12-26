@@ -68,7 +68,7 @@ async function run(signer: Ed25519Keypair, transaction: Transaction, label: stri
   const net = Number(gas.computationCost) + Number(gas.storageCost) - Number(gas.storageRebate);
   console.log(`     ${label}: computation ${Number(gas.computationCost) / 1e9}, storage ${Number(gas.storageCost) / 1e9}, net ${net / 1e9} SUI`);
   if (result.FailedTransaction) throw new Error(`${label}: ${JSON.stringify(result.FailedTransaction.status.error)}`);
-  return tx.events.flatMap((e) => parseChainEvent(dep.packageId, e.eventType, e.json) ?? []);
+  return tx.events.flatMap((e) => parseChainEvent(dep.originalId, e.eventType, e.json) ?? []);
 }
 
 async function publish(signer: Ed25519Keypair): Promise<Deployment> {
@@ -94,7 +94,8 @@ async function publish(signer: Ed25519Keypair): Promise<Deployment> {
   const game = types.find(([, type]) => type.endsWith("::game::Game"))!;
   const cap = types.find(([, type]) => type.endsWith("::game::AdminCap"))!;
   const arena = types.find(([, type]) => type.endsWith("::contest::Arena"))!;
-  return { packageId: game[1].split("::")[0]!, gameId: game[0], arenaId: arena[0], adminCapId: cap[0] };
+  const packageId = game[1].split("::")[0]!;
+  return { packageId, originalId: packageId, gameId: game[0], arenaId: arena[0], adminCapId: cap[0] };
 }
 
 interface View {

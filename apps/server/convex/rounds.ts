@@ -14,8 +14,8 @@ export const config = query({
   args: {},
   handler: async () => {
     if (!hasContract()) return null;
-    const { packageId, gameId, arenaId } = deployment();
-    return { packageId, gameId, arenaId, url: nodeUrl(), testPrice: !followsDollar() };
+    const { packageId, originalId, gameId, arenaId } = deployment();
+    return { packageId, originalId, gameId, arenaId, url: nodeUrl(), testPrice: !followsDollar() };
   },
 });
 

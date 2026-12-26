@@ -6,7 +6,8 @@ import { hasContract, readEvents, readTransaction } from "./chain";
 import { limits } from "./limits";
 import { applyEvent } from "./model";
 
-const JOB = "events";
+/** A cursor only fits the query that made it: after changing the filter in `readEvents`, use a new name here. */
+const JOB = "events-by-type";
 const PAGES_PER_RUN = 20;
 const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{40,46}$/;
 

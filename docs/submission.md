@@ -11,7 +11,7 @@ CLAY Hackathon III, track "Build a mini-game featuring Lofi". Form: https://hack
 | Demo video, 3 to 5 min | yes | record [demo-script.md](demo-script.md), upload to YouTube |
 | Website | optional | https://energized-whale-634.convex.site |
 | Additional documentation | optional | the README and this `docs/` folder |
-| Package ID | optional | `0x1b7a6adefaaadb5e3deff3514f06f312eea9eb47ce76460008ffc46e9d1147e3` (Sui testnet) |
+| Package ID | optional | `0x6ff183dcab398a1dd7e2f9d11d734b5f4f110d7d9737b9c7433857b22d4a2772` (Sui testnet) |
 
 Before submitting:
 

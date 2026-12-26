@@ -27,6 +27,18 @@ The wallet that publishes becomes the treasury and the price setter. To send the
 sui client call --package PACKAGE_ID --module contest --function set_treasury --args ADMIN_CAP_ID ARENA_ID NEW_ADDRESS
 ```
 
+## Change the contract without closing the rounds
+
+For changes that keep every struct and public function as it is, such as a limit:
+
+1. `pnpm exec tsx scripts/upgrade-e2e.ts` with a local Sui network running.
+2. `pnpm run upgrade:contract`, with about 1.3 testnet SUI in the wallet that published. Commit the ids it writes.
+3. `pnpm run deploy:all`. Do not run `jobs:reset`: the rounds, fees and scores are the same objects.
+
+A round that is already open keeps the limits it opened with. Sui names events after the first version of the package (`originalId`), and calls go to the newest one (`packageId`).
+
+The older version can still be called. If somebody opened a round through it before the server did, that round would have the older limits.
+
 ## Start the score checker (once for each deployment)
 
 1. `pnpm exec tsx scripts/new-checker.ts` for development, or with `--prod` for live. It keeps the key as a Convex secret and prints only the address.

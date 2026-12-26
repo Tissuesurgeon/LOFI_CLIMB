@@ -20,5 +20,5 @@ export async function sendPrize(
   const done = await makeSuiClient(config.url).waitForTransaction({ digest, include: { events: true } });
   // The board follows live. If this fails, the server's own read brings it within a minute.
   await refresh(digest).catch(() => undefined);
-  return (done.Transaction?.events ?? []).flatMap((e) => parseChainEvent(config.packageId, e.eventType, e.json) ?? []);
+  return (done.Transaction?.events ?? []).flatMap((e) => parseChainEvent(config.originalId, e.eventType, e.json) ?? []);
 }

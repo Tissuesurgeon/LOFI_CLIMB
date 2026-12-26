@@ -174,8 +174,8 @@ export type ChainEvent =
   | { kind: "refunded"; round: string; player: string };
 
 /** Reads one of our events, or null for any other event. The package must be ours. */
-export function parseChainEvent(packageId: string, eventType: string, json: Json | null | undefined): ChainEvent | null {
-  const prefix = `${packageId}::contest::`;
+export function parseChainEvent(originalId: string, eventType: string, json: Json | null | undefined): ChainEvent | null {
+  const prefix = `${originalId}::contest::`;
   if (!json || !eventType.startsWith(prefix)) return null;
   const round = str(json.round);
   const player = str(json.player);
