@@ -19,7 +19,7 @@ export class PrizeBoundary extends Component<Props, { broken: boolean }> {
 
   override render() {
     if (!this.state.broken && !this.props.offline) return this.props.children;
-    if (this.props.inline) return <p className="prize-quiet prize-waiting">{t("rankedDown")}</p>;
+    if (this.props.inline) return <p className="prize-quiet prize-waiting">{t("boardDown")}</p>;
     return (
       <section className="panel" role="alertdialog" aria-label={t("prizeTitle")}>
         <h2>{t("prizeTitle")}</h2>

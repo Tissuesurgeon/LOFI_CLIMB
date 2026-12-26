@@ -4,17 +4,17 @@
 
 A free endless runner starring Lofi the Yeti, built on Sui for CLAY Hackathon III. Lofi climbs an icy mountain trail. Jump the rolling snowballs, duck the owls, and grab snowflakes. Every run is a deterministic simulation from one seed, so any run can be replayed exactly from its inputs. That is what lets Sui check a score instead of trusting it.
 
-It is a responsive browser game. It installs to a phone's home screen and practice plays offline. Players can also set challenges with a testnet prize locked in a smart contract. Entry is always free. There is no wagering and nothing to pay for.
+It is a responsive browser game. It installs to a phone's home screen and the free trial plays offline. There are two ways to play: a **free trial** with no wallet and no limits, and a **challenge mode** with a daily and a weekly round, where players pay a small testnet entry fee and the best scores share it.
 
 **Play it: https://energized-whale-634.convex.site**
 
-The contract on Sui testnet: [`0xca285d…e1fb2e`](https://suiscan.xyz/testnet/object/0xca285d1a854fc75636ed05ff99e2f6143c9bdb8f213510ba339d55575fe1fb2e)
+The contract on Sui testnet: [`0x1b7a6a…1147e3`](https://suiscan.xyz/testnet/object/0x1b7a6adefaaadb5e3deff3514f06f312eea9eb47ce76460008ffc46e9d1147e3)
 
 ## Try it in 60 seconds
 
-1. Open the link on a phone or a laptop and press **Play**. No wallet needed.
+1. Open the link on a phone or a laptop and press **Free trial**. No wallet needed.
 2. Tap to jump, hold to jump higher, swipe down to duck. Skim a snowball for a near-miss bonus.
-3. Connect Slush on testnet, press **Ranked run**, and save your score to the weekly board on Sui. A tick appears once the server has replayed your run.
+3. Press **Challenge mode**, connect Slush on testnet, and join today's challenge. Play and save your score on Sui. A tick appears once the server has replayed your run.
 
 ## Play
 
@@ -24,7 +24,7 @@ The contract on Sui testnet: [`0xca285d…e1fb2e`](https://suiscan.xyz/testnet/o
 
 On a portrait phone the game shows big JUMP and DUCK buttons.
 
-Practice needs no wallet: open the game and press Play. Your best and your last run's ghost stay on the device. "Race your best" replays your best run as a translucent Lofi beside you.
+The free trial needs no wallet: open the game and press Free trial. Your best and your last run's ghost stay on the device. "Race your best" replays your best run as a translucent Lofi beside you.
 
 ## Points
 
@@ -39,21 +39,35 @@ Practice needs no wallet: open the game and press Play. Your best and your last 
 
 The trail speeds up as you climb. Every 700 m the sky changes: day, dusk, night, blizzard.
 
-## Prize challenges
+## Challenge mode
 
-Anyone can set a challenge: a name, a prize in testnet SUI, 1 to 5 paid places, the trail condition, and how long it stays open. One wallet approval locks the prize in the contract.
+| | Daily | Weekly |
+| --- | --- | --- |
+| Round (UTC) | midnight to midnight | Monday to Monday, 00:00 |
+| Runs per entry | 3 | 10 |
+| Entry closes | 15 minutes before the end | 15 minutes before the end |
+| Scores are checked for | 30 minutes | 1 hour |
 
-Playing is free apart from testnet gas. Each try gets its own random course from the contract and lasts up to 2 minutes. When the challenge closes, every score that could win is replayed. False ones are removed, and the prize goes straight to the winners' wallets. The contract does the paying, and anyone can trigger it. How it is protected, and what it cannot stop: [docs/security.md](docs/security.md).
+- **Entry** is once per wallet and round, and everyone in a round pays the same. On testnet it is a test fee of 0.2 testnet SUI. A server setting makes it follow the SUI price, so that it stays near $2.
+- **Winners** are the best half of the players, at least 1 and at most 5: with 10 or more players the top 5 win, with 6 the top 3, with 2 the top 1.
+- **The fees:** 10% goes to the platform's treasury wallet and 90% to the winners.
+- **Refunds:** with only one player, or no saved scores, everyone gets the full fee back and the treasury gets nothing.
 
-## Weekly ranked runs
+| Winners | Share of the 90% |
+| --- | --- |
+| 1 | 100% |
+| 2 | 60, 40 |
+| 3 | 50, 30, 20 |
+| 4 | 38, 26, 20, 16 |
+| 5 | 35, 22, 18, 13, 12 |
 
-One board for everyone, reset every Monday at 00:00 UTC. The contract draws the week's trail and objective when the week's first run starts, and a new random course for every run. Your best score counts, and meeting the objective adds 500.
+When every winning place is filled, even the last one gets back more than the fee. If fewer players than winning places saved a score, they share the whole 90%.
 
-A saved run shows at once with a "…" mark. The server then replays it. A true run gets a tick. A false one leaves the game's board straight away, and the server's wallet asks the contract to replay it and remove it there too. Anyone can make that call.
+Every run gets its own random course from the contract and lasts up to 2 minutes. Your best run counts. After the end, every score that could win is replayed. False ones are removed, and the contract sends the prizes. Anyone can trigger the payout, so it does not depend on our server. How it is protected, and what it cannot stop: [docs/security.md](docs/security.md).
 
-## The weekly challenge
+## Trails and goals
 
-Practice also has one modifier and one objective each week, the same for every player. They are set by the calendar, so they can differ from the ranked ones:
+The trail changes each week in the free trial and the weekly challenge, and each day in the daily challenge. The free trial also has a goal for the week:
 
 - **Modifiers:** Blizzard Week, Owl Migration, Low Gravity, Snowball Week, Speed Week, Night Shift.
 - **Objectives:** dodge 5 owls, clear 10 snowballs, collect 40 snowflakes, score 3,000, 3 near misses in a row, reach 1,500 m.
@@ -64,15 +78,15 @@ Full rules and every number: [docs/rules-and-points.md](docs/rules-and-points.md
 
 The simulation in `packages/sim` (`@lofi/sim`) uses integers only: no floats, no clock, no `Math.random`. Its random numbers come from xorshift64 seeded by the run seed. The same seed and the same input log always give the same run and the same points. 240 golden vectors in `packages/sim/vectors/golden.json` pin this down.
 
-Ranked runs build on that. The run seed is drawn with `sui::random`, and the run plays locally. The input log and the claimed points are then saved on chain, where a Move module can replay them. `scripts/vectors-to-move.ts` turns the golden vectors into Move tests, so the TypeScript and Move versions must agree.
+Challenge runs build on that. The run seed is drawn with `sui::random`, and the run plays locally. The input log and the claimed points are then saved on chain, where a Move module can replay them. `scripts/vectors-to-move.ts` turns the golden vectors into Move tests, so the TypeScript and Move versions must agree.
 
-Saving is cheap because the on-chain replay runs only when someone doubts a score: `game::challenge` (ranked) and `prize::remove_false` (prizes) replay the run and remove it if the claim was wrong.
+Saving is cheap because the on-chain replay runs only when someone doubts a score: `contest::remove_false` replays the run and removes it if the claim was wrong.
 
-Status: practice, weekly ranked runs and prize challenges are live on Sui testnet. The ids are in [deployments/testnet.json](deployments/testnet.json).
+Status: the free trial and challenge mode are live on Sui testnet. The ids are in [deployments/testnet.json](deployments/testnet.json).
 
 ## Wallet
 
-Players connect their own wallet (Slush first, any Wallet Standard wallet works) and pay their own testnet gas. Testnet SUI has no value: get it at https://faucet.sui.io. The page never holds a key. The server holds one, for the score checker, with no special rights. On a phone with no wallet in the browser, use Open in Slush.
+Players connect their own wallet (Slush first, any Wallet Standard wallet works) and pay their own testnet gas. Testnet SUI has no value: get it at https://faucet.sui.io. The page never holds a key. The server holds one, for the score checker. It can set the entry fee of later rounds, within limits, and cannot touch a round's money. On a phone with no wallet in the browser, use Open in Slush.
 
 ## Architecture
 
@@ -92,7 +106,7 @@ flowchart LR
 | `packages/sim` | Deterministic integer simulation, course generator, input log codec |
 | `packages/sdk` | Transaction builders and chain reads |
 | `contracts` | Move package |
-| `apps/server` | Convex: a live copy of the boards and challenges, the score checker, board names |
+| `apps/server` | Convex: a live copy of the rounds and boards, the score checker, board names |
 
 ## Local dev
 
@@ -112,11 +126,13 @@ Node 22 and pnpm 11. `VITE_BURNER_WALLET=true` is for local development only.
 
 ## Testing
 
-`pnpm -r test` covers the sim (including the golden vectors), the SDK, the game and the server. `scripts/prize-e2e.ts` plays ranked runs and whole prize challenges, cheats included, on a local Sui network. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
+`pnpm -r test` covers the sim (including the golden vectors), the SDK, the game and the server. `scripts/contest-e2e.ts` plays whole rounds, a cheat and a refund included, on a local Sui network. `pnpm exec playwright test` skips until a live server is set. The device checklist is [docs/test-matrix.md](docs/test-matrix.md).
 
-## Ethics
+## Fairness
 
-The game is free. There is no wagering, no pay-to-play and nothing to purchase. Prizes come only from the person who sets a challenge, never from players. Testnet SUI has no value.
+The free trial has every feature of the climb and never asks for money. Challenge mode is a paid contest of skill: players put in the prize, and most of them do not win it back. It runs on testnet only, where SUI has no value.
+
+Before it could use real SUI it would need a contract audit, better protection against bots and extra wallets, and legal advice, because many countries regulate paid contests.
 
 ## Art
 

@@ -3,6 +3,8 @@ export interface Deployment {
   packageId: string;
   /** The shared `game::Game`: the rules table and the pause switch. */
   gameId: string;
+  /** The shared `contest::Arena`: the rounds, the next entry fee and the treasury address. */
+  arenaId: string;
   adminCapId?: string;
   upgradeCapId?: string;
   publishedAt?: string;
@@ -16,12 +18,13 @@ export function loadDeployment(json: unknown): Deployment {
   if (!json || typeof json !== "object") throw new Error("deployment json is missing");
   const record = json as Record<string, unknown>;
   const text = (key: string) => (typeof record[key] === "string" && record[key] !== "" ? (record[key] as string) : undefined);
-  for (const key of ["packageId", "gameId"]) {
+  for (const key of ["packageId", "gameId", "arenaId"]) {
     if (!ID.test(text(key) ?? "")) throw new Error(`deployment is missing ${key}`);
   }
   return {
     packageId: text("packageId")!,
     gameId: text("gameId")!,
+    arenaId: text("arenaId")!,
     adminCapId: text("adminCapId"),
     upgradeCapId: text("upgradeCapId"),
     publishedAt: text("publishedAt"),

@@ -8,13 +8,6 @@ export interface PrizeConfig extends Deployment {
   url: string;
 }
 
-/** The contract's current week and objective, for when the server has not read them yet. */
-export async function readWeek(config: PrizeConfig): Promise<{ week: number; objective: number }> {
-  const { object } = await makeSuiClient(config.url).getObject({ objectId: config.gameId, include: { json: true } });
-  const game = object.json as { week?: string; objective?: string } | null;
-  return { week: Number(game?.week), objective: Number(game?.objective) };
-}
-
 export async function sendPrize(
   kit: typeof Kit,
   config: PrizeConfig,

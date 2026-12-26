@@ -4,7 +4,7 @@ export interface LaunchParams {
   ref?: string;
   ghost?: string;
   crew?: string;
-  /** A prize challenge's object id. */
+  /** A paid round's object id. */
   challenge?: string;
 }
 

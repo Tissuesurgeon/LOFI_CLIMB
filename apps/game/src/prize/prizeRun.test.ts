@@ -1,14 +1,14 @@
-import { applyModifier, DEFAULT_PARAMS, fromHex, paramsToVector, simulate, weekOf, weekStartMs } from "@lofi/sim";
+import { applyModifier, DEFAULT_PARAMS, fromHex, paramsToVector, simulate } from "@lofi/sim";
 import { describe, expect, it } from "vitest";
-import { finishPractice, runEnded, snapshotOf, startPrize, tickPractice } from "../game/practice.js";
-import { metObjective, parsePending, phaseOf, rankedTry, rulesOf, saveBy, sendProblem, type PrizeTry } from "./prizeRun.js";
+import { finishPractice, runEnded, startPrize, tickPractice } from "../game/practice.js";
+import { entryOf, parsePending, phaseOf, rulesOf, saveBy, sendProblem, type PrizeRun } from "./prizeRun.js";
 
 const NOW = 1_800_000_000_000;
 const rules = { ...applyModifier(DEFAULT_PARAMS, 4), maxTicks: 7_200 };
-const live: PrizeTry = {
-  challenge: "0xc",
-  title: "Snow race",
-  tryId: "0xt",
+const live: PrizeRun = {
+  round: "0xc",
+  title: "Daily challenge",
+  attemptId: "0xt",
   player: "0xa",
   seed: "18446744073709551615",
   modifier: 4,
@@ -19,8 +19,8 @@ const live: PrizeTry = {
 };
 const run = { points: 14, ticks: 165, distanceM: 14, nearMisses: 0, snowflakes: 0, obstacles: 0, logHex: "" };
 
-describe("prize tries", () => {
-  it("plays the challenge's rules on the contract's seed, so the contract gets the same score", () => {
+describe("runs of a round", () => {
+  it("plays the round's rules on the contract's seed, so the contract gets the same score", () => {
     const game = startPrize(BigInt(live.seed), live.modifier, rulesOf(live));
     while (!runEnded(game)) tickPractice(game, []);
     const done = finishPractice(game);
@@ -44,7 +44,7 @@ describe("prize tries", () => {
     expect(saveBy({ ...live, endMs: NOW + 1_000 })).toBe(NOW + 1_000);
   });
 
-  it("keeps a finished try for later, and drops a late or damaged one", () => {
+  it("keeps a finished run for later, and drops a late or damaged one", () => {
     const raw = JSON.stringify({ ...live, run });
     expect(parsePending(raw, NOW + 599_999)?.run?.points).toBe(14);
     expect(parsePending(raw, NOW + 600_000)).toBeNull();
@@ -54,45 +54,25 @@ describe("prize tries", () => {
   });
 });
 
-describe("ranked runs", () => {
-  const WEEK = weekOf(NOW);
-  const start = { run: "0xr", player: "0xa", week: WEEK, seed: "4354685564936845354", modifier: 0 };
-  // A golden run: 540 points in 1,641 ticks.
-  const logHex = "e00361980361980261f40161e80261980361b40361a00261fa0133880361d2032f8c0261be022fa40261";
-  const done = (objective: number) => ({ ...rankedTry(start, objective, "Ranked", null, NOW), run: { ...run, points: 540, ticks: 1641, logHex } });
-
-  it("plays the week's rules and shows the week's objective, not the seed's", () => {
-    const attempt = rankedTry(start, 5, "Ranked", null, NOW);
-    expect(rulesOf(attempt)).toEqual(applyModifier(DEFAULT_PARAMS, 0));
-    const game = startPrize(BigInt(attempt.seed), attempt.modifier, rulesOf(attempt), attempt.ranked!.objective);
-    expect(snapshotOf(game)).toMatchObject({ objectiveStat: "distanceM", objectiveTarget: 1500 });
-  });
-
-  it("claims the bonus only when the replay meets the objective", () => {
-    const replay = simulate(BigInt(start.seed), 0, fromHex(logHex));
-    expect([replay.points, replay.ticks]).toEqual([540, 1641]);
-    expect(metObjective(done(3))).toBe(false);
-    expect(metObjective(done(4))).toBe(replay.counters.bestNearStreak >= 3);
-    expect(metObjective({ ...live, run })).toBe(false);
-    expect(metObjective({ ...done(4), ranked: { week: WEEK, objective: null } })).toBe(false);
-  });
-
-  it("can be saved until its week ends, also after a reload", () => {
-    const end = weekStartMs(WEEK + 1);
-    expect(saveBy(done(4))).toBe(end);
-    const raw = JSON.stringify(done(4));
-    expect(parsePending(raw, end - 1)?.ranked).toEqual({ week: WEEK, objective: 4 });
-    expect(parsePending(raw, end)).toBeNull();
-    expect(parsePending(JSON.stringify({ ...done(4), ranked: { week: WEEK, objective: 99 } }), NOW)).toBeNull();
-    expect(parsePending(JSON.stringify({ ...done(4), ranked: undefined }), NOW)).toBeNull();
-  });
-});
-
-describe("challenge state", () => {
-  it("is open, then being checked, then paid", () => {
+describe("round state", () => {
+  it("is open, then being checked, then paid or refunded", () => {
     expect(phaseOf({ state: "open", endMs: NOW + 1 }, NOW)).toBe("open");
     expect(phaseOf({ state: "open", endMs: NOW }, NOW)).toBe("checking");
     expect(phaseOf({ state: "paid", endMs: NOW }, NOW)).toBe("paid");
+    expect(phaseOf({ state: "refunding", endMs: NOW }, NOW)).toBe("refunded");
+  });
+
+  it("offers entry once, then the runs that were paid for", () => {
+    const round = { runs: 3, joinUntilMs: NOW + 1, endMs: NOW + 900_001 };
+    const mine = (runsUsed: number, barred = false) => ({ ...round, mine: { runsUsed, barred } });
+    expect(entryOf({ ...round, mine: null }, NOW)).toBe("join");
+    expect(entryOf({ ...round, mine: null }, NOW + 1)).toBe("join-closed");
+    // Paid players may go on after entry closes, until a run no longer fits.
+    expect(entryOf(mine(0), NOW + 1)).toBe("play");
+    expect(entryOf(mine(2), NOW)).toBe("play");
+    expect(entryOf(mine(3), NOW)).toBe("no-runs");
+    expect(entryOf(mine(1, true), NOW)).toBe("barred");
+    expect(entryOf(mine(1), round.endMs - 179_999)).toBe("ends-soon");
   });
 });
 
@@ -100,9 +80,11 @@ describe("send errors", () => {
   it("names the ones a player can act on", () => {
     expect(sendProblem(new Error("User rejected the request"))).toBe("rejected");
     expect(sendProblem(new Error("Insufficient gas"))).toBe("funds");
-    expect(sendProblem(new Error("abort: 'No tries left'"))).toBe("tries");
-    expect(sendProblem(new Error("abort: 'This challenge is over'"))).toBe("over");
-    expect(sendProblem(new Error("A try must be saved within 10 minutes of starting"))).toBe("late");
+    expect(sendProblem(new Error("abort: 'No runs left'"))).toBe("runs");
+    expect(sendProblem(new Error("abort: 'This round is over'"))).toBe("over");
+    expect(sendProblem(new Error("abort: 'Entry to this round has closed'"))).toBe("closed");
+    expect(sendProblem(new Error("abort: 'This player is in the round already'"))).toBe("joined");
+    expect(sendProblem(new Error("A run must be saved within 10 minutes of starting"))).toBe("late");
     expect(sendProblem("boom")).toBe("failed");
   });
 });

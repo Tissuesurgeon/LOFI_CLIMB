@@ -1,32 +1,36 @@
 # lofi_jump
 
-The Move package behind prize challenges and ranked runs in Lofi's Climb. Testnet only. Players sign every transaction and pay their own testnet gas. Testnet SUI has no value.
+The Move package behind challenge mode in Lofi's Climb. Testnet only. Players sign every transaction and pay their own testnet gas. Testnet SUI has no value.
 
-`sui move test` runs 318 tests:
+`sui move test` runs all the tests:
 - `tests/vectors_tests.move` (generated) replays all 240 golden vectors with `sim` and must match the TypeScript sim exactly.
 - `tests/game_tests.move` covers the ranked flow.
-- `tests/prize_tests.move` covers prize challenges, and that the prize paid in always equals the prize paid out.
+- `tests/contest_tests.move` covers the paid rounds, and that the fees paid in always equal the money paid out.
 
 ## Modules
 
 | Module | What it does |
 | --- | --- |
 | `sim` | A line-by-line port of `packages/sim`. `replay(params, seed, log, max_ticks)` returns the ticks, points, distance and counters. Its parameter block is generated from `packages/sim/src/params.ts` by `scripts/params-to-move.ts`. |
-| `game` | The shared `Game` object (parameter table and weekly board), the soulbound `Run`, and `start_ranked`, `submit_run` and `challenge`. |
-| `prize` | Challenges with a prize that their creator locks in: `create`, `cancel`, `start_try`, `submit_try`, `remove_false`, `relist`, `settle`. |
+| `game` | The shared `Game` object with the parameter table and the pause switch, which `contest` uses. Also a free weekly board (`start_ranked`, `submit_run`, `challenge`), which the game no longer shows. |
+| `contest` | The daily and weekly paid rounds: `open_round`, `join`, `start_run`, `submit_run`, `remove_false`, `relist`, `settle`, `refund`. |
 
-## How a prize challenge works
+## How a round works
 
-1. **`create`** locks the prize (at least 0.01 testnet SUI) in a shared `PrizeChallenge`, with a title, 1 to 5 paid places, one trail condition, 1 to 20 tries for each player, 5 minutes to 30 days open, and 10 minutes to 7 days of checking. The rules table is copied in, so later changes cannot touch it.
-2. **`start_try`** is a private `entry` function. It draws a new course with `sui::random` and gives a `Try` that cannot be transferred.
-3. **`submit_try`** takes the inputs, points and ticks, before the challenge ends and within 10 minutes of the start. Runs end at 7,200 ticks (2 minutes). Each player's best stays on a 50-place board. Between equal scores, the earlier save is first.
-4. **`remove_false`** replays a player's saved run. If it does not match, the score goes and the player is barred. If it does, the call fails and nothing changes. Checking then lasts at least 30 more minutes.
-5. **`relist`** puts back a true score that false ones pushed off the board.
-6. **`settle`** pays each place after checking ends. Unfilled places go back to the creator. Anyone can call it.
+1. **`open_round`** opens the current day's or week's round, once. Anyone can call it. The times and the trail come from the calendar. The fee, the treasury address and the rules table are copied in, so later changes cannot touch them.
+2. **`join`** takes exactly the entry fee, once per player, until 15 minutes before the end. It buys 3 runs in a daily round and 10 in a weekly one.
+3. **`start_run`** is a private `entry` function. It draws a new course with `sui::random` and gives an `Attempt` that cannot be transferred.
+4. **`submit_run`** takes the inputs, points and ticks, before the round ends and within 10 minutes of the start. Runs end at 7,200 ticks (2 minutes). Each player's best stays on a 50-place board. Between equal scores, the earlier save is first.
+5. **`remove_false`** replays a player's saved run. If it does not match, the score goes and the player is barred. If it does, the call fails and nothing changes. Checking then lasts at least 30 more minutes.
+6. **`relist`** puts back a true score that false ones pushed off the board.
+7. **`settle`** works after checking ends (30 minutes for a day, 1 hour for a week). It sends 10% to the treasury and the rest to the best half of the players, up to five. With one player, or no scores, it opens the round for refunds instead.
+8. **`refund`** sends one player's fee back to them, once.
 
-The creator cannot enter, and can `cancel` only before the first try. No admin function can touch a prize.
+`set_treasury` and `set_price_setter` need the `AdminCap`. `set_fee` needs the price setter's wallet and stays between 0.05 and 50 testnet SUI. All three only affect rounds opened later. No admin function can touch a round's fees.
 
-## How a ranked run is checked
+## The free weekly board
+
+Still in `game`, but not used by the game any more.
 
 1. **`start_ranked(game, random, clock)`** is a private `entry` function.
    - It draws two numbers with `sui::random` on every path: a week seed and a run seed.
@@ -50,6 +54,9 @@ Saving doesn't replay, because a full replay costs a long run about 2 testnet SU
 ## Objects
 
 - **Game** (shared): parameter table, modifiers, current week, week seed, modifier, objective, the week's frozen table, ranks, and a `Table<address, Entry>` holding each ranked player's log.
+- **Arena** (shared): treasury address, price setter, next fee, and the id of every round.
+- **Round** (shared): the fees, frozen rules, players, entries and board of one day or week.
+- **Attempt** (owned, soulbound): one challenge run.
 - **Run** (owned, soulbound): player, week, run seed, modifier, start time.
 - **AdminCap** (owned): `set_paused`, and `set_params` (takes effect from the next week).
 

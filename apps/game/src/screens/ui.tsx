@@ -179,7 +179,7 @@ export function LeadMeter(props: { points: number; toBeat: number | null }) {
       >
         <span style={{ width: `${Math.min(1, props.points / goal) * 100}%` }} />
       </div>
-      <p className="meter-text">{leads ? t("prizeLeading") : `${(goal - props.points).toLocaleString("en-US")} ${t("prizeToLead")}`}</p>
+      <p className="meter-text">{props.toBeat === null ? t("prizeNobody") : leads ? t("prizeLeading") : `${(goal - props.points).toLocaleString("en-US")} ${t("prizeToLead")}`}</p>
     </div>
   );
 }

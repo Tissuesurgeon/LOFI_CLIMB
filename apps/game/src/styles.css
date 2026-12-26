@@ -1193,7 +1193,7 @@ ul {
   font-size: var(--t-l);
 }
 
-/* The way onto the ranked board stays in view above a long list. */
+/* The way into the challenge stays in view above a long list. */
 .board-body > .primary-btn {
   position: sticky;
   bottom: 3px;
@@ -1226,16 +1226,82 @@ ul {
   font-size: var(--t-s);
 }
 
-/* ------------------------------------------------------ prize challenges */
+/* -------------------------------------------------------- challenge mode */
 
-.tabs-2 {
-  grid-template-columns: repeat(2, 1fr);
+.start-panel :is(.primary-btn, .secondary-btn) small {
+  display: block;
+  font-family: "Nunito", sans-serif;
+  font-weight: 600;
+  font-size: 13px;
 }
 
-.tabs button[aria-pressed="true"] {
-  border-color: var(--ink);
+.start-best {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.start-best .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.round-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.round-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-m);
   background: var(--snow);
-  color: var(--ink);
+}
+
+.round-card > :is(.primary-btn, .secondary-btn) {
+  margin-top: auto;
+}
+
+.round-card > .prize-quiet {
+  margin-bottom: 10px;
+}
+
+.round-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.round-card-head strong {
+  font-family: var(--display);
+  font-size: var(--t-l);
+}
+
+.round-rules {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px 10px 28px;
+  border-radius: var(--r-m);
+  background: var(--ice-2);
+  line-height: 1.35;
+  list-style: disc;
+  text-align: left;
+}
+
+.round-count {
+  margin-top: 10px;
+}
+
+.round-past-title {
+  margin: 14px 0 6px;
+  font-size: var(--t-l);
 }
 
 .challenge-title-long {
@@ -1250,8 +1316,7 @@ ul {
   background: var(--gold-hi);
 }
 
-.prize-panel > :is(.primary-btn, .run-over-row, .prize-name, .prize-name-form),
-.prize-form > .primary-btn {
+.prize-panel > :is(.primary-btn, .link-btn, .prize-name, .prize-name-form) {
   flex: none;
 }
 
@@ -1381,14 +1446,6 @@ ul {
   font-size: var(--t-s);
 }
 
-.ranked-rules {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 8px;
-}
-
 .prize-stats,
 .stats.prize-stats:not(.stats-2) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1447,22 +1504,6 @@ ul {
   overflow: auto;
 }
 
-.prize-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.field-wide {
-  grid-column: 1 / -1;
-}
-
 .field {
   display: grid;
   gap: 4px;
@@ -1490,32 +1531,6 @@ ul {
 .field :is(input, select):focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
-}
-
-.field [aria-invalid="true"] {
-  border-color: var(--red);
-}
-
-.split {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.split li {
-  flex: 1 1 0;
-  max-width: 120px;
-  padding: 4px;
-  border: 2px solid var(--ice-3);
-  border-radius: 10px;
-  background: var(--snow);
-}
-
-.split span {
-  display: block;
-  color: var(--ink-soft);
-  font-size: var(--t-s);
 }
 
 .prize-name {
@@ -1690,6 +1705,31 @@ ul {
 
   .start-panel .stat {
     padding: 4px;
+  }
+}
+
+/* The run-over card fits short phones without scrolling, and keeps its corner clear. */
+@media (max-width: 820px) and (max-height: 680px) and (orientation: portrait) {
+  .run-over .stats:not(.stats-2) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 6px;
+  }
+
+  .run-over .stat {
+    padding: 4px 0;
+  }
+
+  .run-over-score {
+    font-size: 52px;
+  }
+
+  .run-over :is(.primary-btn, .secondary-btn) {
+    min-height: 44px;
+    margin-top: 8px;
+  }
+
+  .game-stage:has(.run-over) .connect-slot {
+    display: none;
   }
 }
 

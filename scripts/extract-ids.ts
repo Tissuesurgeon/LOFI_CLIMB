@@ -38,6 +38,7 @@ async function main(): Promise<void> {
     network: "testnet",
     packageId: gameType.split("::")[0]!,
     gameId,
+    arenaId: idOf("::contest::Arena")[0],
     adminCapId: idOf("::game::AdminCap")[0],
     upgradeCapId: idOf("::package::UpgradeCap")[0],
     checkpoint: checkpoint.toString(),

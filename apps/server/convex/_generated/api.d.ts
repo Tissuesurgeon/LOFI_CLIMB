@@ -10,7 +10,6 @@
 
 import type * as auth from "../auth.js";
 import type * as chain from "../chain.js";
-import type * as challenges from "../challenges.js";
 import type * as checker from "../checker.js";
 import type * as crons from "../crons.js";
 import type * as env from "../env.js";
@@ -18,7 +17,8 @@ import type * as indexer from "../indexer.js";
 import type * as jobs from "../jobs.js";
 import type * as limits from "../limits.js";
 import type * as model from "../model.js";
-import type * as ranked from "../ranked.js";
+import type * as price from "../price.js";
+import type * as rounds from "../rounds.js";
 
 import type {
   ApiFromModules,
@@ -29,7 +29,6 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   chain: typeof chain;
-  challenges: typeof challenges;
   checker: typeof checker;
   crons: typeof crons;
   env: typeof env;
@@ -37,7 +36,8 @@ declare const fullApi: ApiFromModules<{
   jobs: typeof jobs;
   limits: typeof limits;
   model: typeof model;
-  ranked: typeof ranked;
+  price: typeof price;
+  rounds: typeof rounds;
 }>;
 
 /**

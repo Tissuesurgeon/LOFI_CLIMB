@@ -18,8 +18,8 @@ export function RunOver(props: {
   touch?: boolean;
   /** Set after a daily climb: today's number, best and tries on this device. */
   daily?: { number: number; best: number; tries: number; improved: boolean } | null;
-  /** Offered after a practice run. */
-  onDaily?: () => void;
+  /** Challenge mode. Left out when this build has no server. */
+  onChallenge?: () => void;
   /** Offered after a daily climb. */
   onPractice?: () => void;
   onShareDaily?: () => void;
@@ -102,9 +102,9 @@ export function RunOver(props: {
               {t("shareDaily")}
             </button>
           ) : null}
-          {props.onDaily ? (
-            <button type="button" className="secondary-btn" onClick={props.onDaily}>
-              {t("daily")}
+          {props.onChallenge ? (
+            <button type="button" className="secondary-btn gold-btn" onClick={props.onChallenge}>
+              {t("prizeTitle")}
             </button>
           ) : null}
           {props.onPractice ? (

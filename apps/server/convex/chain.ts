@@ -1,17 +1,20 @@
 /** Everything that talks to Sui. Tests replace this module. */
 import { env } from "./env";
 import {
-  challengeEntry,
   DEPLOYED,
   loadDeployment,
   makeSuiClient,
+  openRound,
   parseChainEvent,
+  refund,
   relist,
   removeFalse,
+  setFee,
   settle,
   TESTNET_URL,
   type ChainEvent,
   type Deployment,
+  type RoundKind,
 } from "@lofi/sdk";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import type { Transaction } from "@mysten/sui/transactions";
@@ -22,6 +25,7 @@ export function deployment(): Deployment {
     ...DEPLOYED,
     ...(env("PACKAGE_ID") ? { packageId: env("PACKAGE_ID"), checkpoint: "" } : {}),
     ...(env("GAME_ID") ? { gameId: env("GAME_ID") } : {}),
+    ...(env("ARENA_ID") ? { arenaId: env("ARENA_ID") } : {}),
   });
 }
 
@@ -40,11 +44,11 @@ export interface EventPage {
   more: boolean;
 }
 
-/** The next page of one contract part's events after `cursor`, oldest first. */
-export async function readEvents(cursor: string | null, module: "prize" | "game" = "prize"): Promise<EventPage> {
+/** The next page of our events after `cursor`, oldest first. */
+export async function readEvents(cursor: string | null): Promise<EventPage> {
   const dep = deployment();
   const page = await makeSuiClient(nodeUrl()).listEvents({
-    filter: { emitModule: `${dep.packageId}::${module}` },
+    filter: { emitModule: `${dep.packageId}::contest` },
     order: "ascending",
     limit: 50,
     ...(cursor ? { after: cursor } : dep.checkpoint ? { startCheckpoint: dep.checkpoint } : {}),
@@ -68,47 +72,57 @@ export interface Rank {
   points: number;
 }
 
-/** The contract's own order for a challenge. */
-export async function readRanks(challenge: string): Promise<Rank[]> {
-  const { object } = await makeSuiClient(nodeUrl()).getObject({ objectId: challenge, include: { json: true } });
+/** The contract's own order for a round. */
+export async function readRanks(round: string): Promise<Rank[]> {
+  const { object } = await makeSuiClient(nodeUrl()).getObject({ objectId: round, include: { json: true } });
   const ranks = (object.json as { ranks?: { player?: string; points?: string }[] } | null)?.ranks;
-  if (!Array.isArray(ranks)) throw new Error("the challenge object has no ranks");
+  if (!Array.isArray(ranks)) throw new Error("the round object has no ranks");
   return ranks.map((rank) => ({ player: rank.player ?? "", points: Number(rank.points) }));
 }
 
-export type CheckerCall =
-  | { kind: "remove"; challenge: string; player: string }
-  | { kind: "relist"; challenge: string; player: string }
-  | { kind: "settle"; challenge: string };
-
-/** Takes a false ranked run off the contract's weekly board. */
-export interface RankedCall {
-  kind: "ranked";
-  player: string;
+/** The entry fee of the next round to open, in MIST. */
+export async function readFee(): Promise<bigint> {
+  const { object } = await makeSuiClient(nodeUrl()).getObject({ objectId: deployment().arenaId, include: { json: true } });
+  const fee = (object.json as { fee?: string } | null)?.fee;
+  if (!fee) throw new Error("the arena object has no fee");
+  return BigInt(fee);
 }
+
+export type RoundCall =
+  | { kind: "remove"; round: string; player: string }
+  | { kind: "relist"; round: string; player: string }
+  | { kind: "settle"; round: string }
+  | { kind: "refund"; round: string; player: string };
+
+export type CheckerCall = RoundCall | { kind: "open"; type: RoundKind } | { kind: "fee"; mist: bigint };
 
 export function hasCheckerKey(): boolean {
   return Boolean(env("CHECKER_KEY"));
 }
 
-/** What the checker's wallet holds, in MIST. */
-export async function checkerBalance(): Promise<bigint> {
-  const owner = Ed25519Keypair.fromSecretKey(env("CHECKER_KEY") ?? "").toSuiAddress();
-  return BigInt((await makeSuiClient(nodeUrl()).getBalance({ owner })).balance.balance);
-}
-
-function build(dep: Deployment, call: CheckerCall | RankedCall): Transaction {
-  if (call.kind === "ranked") return challengeEntry(dep, call.player);
-  if (call.kind === "remove") return removeFalse(dep, call.challenge, call.player);
-  if (call.kind === "relist") return relist(dep, call.challenge, call.player);
-  return settle(dep, call.challenge);
+function build(dep: Deployment, call: CheckerCall): Transaction {
+  switch (call.kind) {
+    case "open":
+      return openRound(dep, call.type);
+    case "fee":
+      return setFee(dep, call.mist);
+    case "remove":
+      return removeFalse(dep, call.round, call.player);
+    case "relist":
+      return relist(dep, call.round, call.player);
+    case "refund":
+      return refund(dep, call.round, call.player);
+    case "settle":
+      return settle(dep, call.round);
+  }
 }
 
 /**
- * Signs with the checker's own wallet, which only pays gas: anyone may make
- * these calls. Throws if the transaction fails.
+ * Signs with the checker's own wallet. Anyone may make these calls, except
+ * changing the fee of later rounds, which the contract keeps within limits.
+ * Throws if the transaction fails.
  */
-export async function send(call: CheckerCall | RankedCall): Promise<ChainEvent[]> {
+export async function send(call: CheckerCall): Promise<ChainEvent[]> {
   const dep = deployment();
   const signer = Ed25519Keypair.fromSecretKey(env("CHECKER_KEY") ?? "");
   const client = makeSuiClient(nodeUrl());

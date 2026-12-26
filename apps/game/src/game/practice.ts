@@ -102,8 +102,6 @@ export interface PracticeRun {
   readonly recorder: LogRecorder;
   readonly week: number;
   readonly startedAt: number;
-  /** The week's objective on a ranked run. Otherwise the seed decides it. */
-  readonly objective?: number;
   best: number;
   jumpCount: number;
 }
@@ -137,7 +135,7 @@ export function weekPracticeSeed(week: number, draw: () => bigint = randomSeed):
 }
 
 /**
- * The playable table plus the week's modifier. Practice and ranked runs use
+ * The playable table plus the week's modifier. Practice and paid runs use
  * the same table, which is what the Move verifier replays.
  */
 export function practiceParams(modifier: number): Params {
@@ -161,10 +159,9 @@ export function startPractice(best: number, seed = weekPracticeSeed(weekOf(Date.
   };
 }
 
-/** A try at a prize challenge: the contract's seed and the challenge's own rules. */
-export function startPrize(seed: bigint, modifier: number, params: Params, objective?: number): PracticeRun {
+/** A run of a paid round: the contract's seed and the round's own rules. */
+export function startPrize(seed: bigint, modifier: number, params: Params): PracticeRun {
   return {
-    ...(objective === undefined ? {} : { objective }),
     seed,
     modifier,
     params,
@@ -195,7 +192,7 @@ export function tickPractice(run: PracticeRun, actions: readonly Action[]): RunE
 
 export function snapshotOf(run: PracticeRun): PracticeSnapshot {
   const result = resultOf(run.sim);
-  const objective = run.objective ?? weekFromSeed(run.seed).objective;
+  const objective = weekFromSeed(run.seed).objective;
   const obj = OBJECTIVES[objective]!;
   const progress = objectiveProgress(result, objective);
   const label = objectiveText(obj.stat, obj.target);

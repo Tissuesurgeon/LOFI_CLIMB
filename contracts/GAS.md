@@ -26,19 +26,17 @@ A full replay on every save would cost a long run about 2.3 testnet SUI. That is
 
 A ranked run (start plus save) costs about 0.01 testnet SUI net. A long challenge costs its replay, at about 170 units a tick.
 
-## Prize challenges
+## Paid rounds
 
-Measured on a local network with `scripts/prize-e2e.ts`. Net is computation plus storage paid, less storage refunded.
+Measured on a local network with `scripts/contest-e2e.ts`. Net is computation plus storage paid, less storage refunded. The entry fee is not included.
 
 | Call | Net testnet SUI |
 | --- | --- |
-| `create` | 0.0076 |
-| `start_try` | 0.0006 to 0.0029 |
-| `submit_try`, 7 s to 19 s runs | -0.0009 to 0.0017 |
-| `submit_try`, 2 minute run | 0.0028 |
-| `cancel` | 0.0020, and the prize comes back |
-| `remove_false` on a 2 minute run, plus two `settle` calls | 1.19 |
+| `join` with the first `start_run` | 0.0006 |
+| `submit_run`, 4 s to 10 s runs | 0.0016 |
+| Everything the checker sent for a 10-player round and a 1-player round, with one short false score removed | 0.05 |
 
+A player's first save also needs about 0.012 of storage up front. Replaying a false 2 minute run costs up to 1.2 (170 units a tick, as above).
 ## Publishing
 
 On 23 December 2026 testnet (protocol 147) charged 1.05 in computation and 0.19 in storage to publish this package. A package with only `sim` still cost 1.01 in computation, so about 1 of it is a flat fee. A local network on protocol 142 charged 0.002.

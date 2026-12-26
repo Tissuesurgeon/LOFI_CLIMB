@@ -6,7 +6,8 @@ import { t } from "../i18n/index.js";
 import { Icon } from "./ui.js";
 
 const TABS = [
-  ["week", "tabWeek"],
+  ["daily", "tabDaily"],
+  ["weekly", "tabWeekly"],
   ["mine", "tabMine"],
 ] as const;
 export type BoardTab = (typeof TABS)[number][0];
@@ -66,11 +67,11 @@ function Podium(props: { rows: BoardRow[]; now: number }) {
   );
 }
 
-/** The weekly board: everyone's ranked runs from the server, and your own runs on this device. */
-export function Board(props: { start?: BoardTab; title: string; week: number; rows: BoardRow[]; live?: ReactNode; onClose: () => void }) {
+/** The paid rounds' boards from the server, and your own free runs on this device. */
+export function Board(props: { start?: BoardTab; title: string; week: number; rows: BoardRow[]; live?: (kind: "daily" | "weekly") => ReactNode; onClose: () => void }) {
   // Without a server there is only this device's list, so no tabs.
   const tabs = props.live !== undefined;
-  const [tab, setTab] = useState<Tab>(tabs ? (props.start ?? "week") : "mine");
+  const [tab, setTab] = useState<Tab>(tabs ? (props.start ?? "daily") : "mine");
   const [now] = useState(() => Date.now());
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -104,20 +105,22 @@ export function Board(props: { start?: BoardTab; title: string; week: number; ro
   return (
     <div className="board-overlay">
       <div className="board-evening" aria-hidden="true" />
-      <section className="panel board-panel" role="dialog" aria-modal="true" aria-label={t("weeklyBoard")}>
+      <section className="panel board-panel" role="dialog" aria-modal="true" aria-label={t("boardOpen")}>
         <header className="board-head">
           <div>
-            <h2>{t("weeklyBoard")}</h2>
-            <p className="board-meta">
-              <span className="chip">
-                {t("week")} {calendarWeek(props.week)}
-              </span>
-              {tab === "mine" ? <span className="chip chip-blue">{props.title}</span> : null}
-              <span className="board-reset">
-                <Icon name="clock" />
-                {t("resetsIn")} {leftText(msUntilNextWeek(now))}
-              </span>
-            </p>
+            <h2>{t("boardOpen")}</h2>
+            {tab === "mine" ? (
+              <p className="board-meta">
+                <span className="chip">
+                  {t("week")} {calendarWeek(props.week)}
+                </span>
+                <span className="chip chip-blue">{props.title}</span>
+                <span className="board-reset">
+                  <Icon name="clock" />
+                  {t("resetsIn")} {leftText(msUntilNextWeek(now))}
+                </span>
+              </p>
+            ) : null}
           </div>
           <button ref={closeRef} type="button" className="icon-btn" onClick={props.onClose} aria-label={t("close")}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -125,7 +128,7 @@ export function Board(props: { start?: BoardTab; title: string; week: number; ro
             </svg>
           </button>
         </header>
-        {tabs ? <div className="tabs tabs-2" role="tablist" aria-label={t("weeklyBoard")} onKeyDown={onTabKey}>
+        {tabs ? <div className="tabs" role="tablist" aria-label={t("boardOpen")} onKeyDown={onTabKey}>
           {TABS.map(([id, label]) => (
             <button
               key={id}
@@ -145,8 +148,8 @@ export function Board(props: { start?: BoardTab; title: string; week: number; ro
           ))}
         </div> : null}
         <div className="board-body" id="board-body" {...(tabs ? { role: "tabpanel", "aria-labelledby": `board-tab-${tab}` } : {})}>
-          {tab === "week" ? (
-            props.live
+          {tab !== "mine" ? (
+            props.live?.(tab)
           ) : note ? (
             <div className="board-note">
               <img src="/art/runner/lofi-sit.webp" alt="" />
@@ -171,7 +174,7 @@ export function Board(props: { start?: BoardTab; title: string; week: number; ro
           )}
         </div>
         <p className="board-foot">
-          {tab === "week" ? t("rankedBody") : `${t("yourRuns")} · ${t("boardFoot")}`}
+          {tab !== "mine" ? t("boardLiveFoot") : `${t("yourRuns")} · ${t("boardFoot")}`}
         </p>
       </section>
     </div>

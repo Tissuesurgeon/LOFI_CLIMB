@@ -62,19 +62,19 @@ import { StartScreen } from "./screens/StartScreen.js";
 import { WalletButton } from "./screens/WalletButton.js";
 import { shareDaily, sharePractice } from "./social/share.js";
 import { readLaunchParams } from "./social/params.js";
-import { parsePending, PRIZE_TRY_KEY, rulesOf, type PrizeTry } from "./prize/prizeRun.js";
+import { parsePending, PRIZE_RUN_KEY, rulesOf, type PrizeRun } from "./prize/prizeRun.js";
 import type { PrizeScreen } from "./prize/PrizeLayer.js";
 import { decodeRace, raceCodeFromHash, raceUrl, type Rival } from "./social/raceLink.js";
 
 type Mode = "start" | "play" | "over";
-/** A practice run on a fresh course, the day's shared course, or a run started on chain: a prize try or a ranked run. */
+/** A practice run on a fresh course, the day's shared course, or a paid run started on chain. */
 type RunKind = "practice" | "daily" | "prize";
 
 const PrizeLayer = lazy(() => import("./prize/PrizeLayer.js"));
 const LiveBoard = lazy(() => import("./prize/LiveBoard.js"));
 /** Without a server address and a published contract the game is practice only. */
 const HAS_PRIZES = Boolean(import.meta.env.VITE_CONVEX_URL && import.meta.env.VITE_PRIZES);
-/** A shared challenge link (`?challenge=0x...`). */
+/** A shared round link (`?challenge=0x...`). */
 const CHALLENGE_LAUNCH = HAS_PRIZES && typeof window !== "undefined" ? readLaunchParams(window.location.search).challenge : undefined;
 
 // Capture before App's mount effect strips launch params from the URL.
@@ -161,7 +161,7 @@ export function App(props: { device: Device }) {
   const [best, setBest] = useState(0);
   const [newBest, setNewBest] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
-  const [boardTab, setBoardTab] = useState<BoardTab>("week");
+  const [boardTab, setBoardTab] = useState<BoardTab>("daily");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -181,8 +181,8 @@ export function App(props: { device: Device }) {
   // Replaying the friend's run is the check on its score, so do it once, up front.
   const [rival] = useState<Rival | null>(() => (RACE_CODE ? decodeRace(RACE_CODE) : null));
   /** The open prize screen, if any. */
-  const [prize, setPrize] = useState<PrizeScreen | null>(CHALLENGE_LAUNCH ? { kind: "challenge", id: CHALLENGE_LAUNCH } : null);
-  const attemptRef = useRef<PrizeTry | null>(null);
+  const [prize, setPrize] = useState<PrizeScreen | null>(CHALLENGE_LAUNCH ? { kind: "round", id: CHALLENGE_LAUNCH } : null);
+  const attemptRef = useRef<PrizeRun | null>(null);
   /** Art still loading: a run asked for now starts when it is in, so nobody runs on an empty screen. */
   const artReadyRef = useRef(false);
   const waitingRunRef = useRef<(() => void) | null>(null);
@@ -256,10 +256,10 @@ export function App(props: { device: Device }) {
     history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
   }, [device]);
 
-  // A finished try that was not saved yet comes back after a reload.
+  // A finished run that was not saved yet comes back after a reload.
   useEffect(() => {
     if (!HAS_PRIZES) return;
-    void device.storage.get(PRIZE_TRY_KEY).then((raw) => {
+    void device.storage.get(PRIZE_RUN_KEY).then((raw) => {
       const pending = parsePending(raw, Date.now());
       if (pending) setPrize({ kind: "over", attempt: pending });
     });
@@ -496,7 +496,7 @@ export function App(props: { device: Device }) {
         const attempt = attemptRef.current;
         if (kindRef.current === "prize" && attempt) {
           const c = finished.result.counters;
-          const done: PrizeTry = {
+          const done: PrizeRun = {
             ...attempt,
             run: {
               points: finished.result.points,
@@ -509,7 +509,7 @@ export function App(props: { device: Device }) {
             },
           };
           attemptRef.current = done;
-          void device.storage.set(PRIZE_TRY_KEY, JSON.stringify(done));
+          void device.storage.set(PRIZE_RUN_KEY, JSON.stringify(done));
           setSnap(next);
           setTip(null);
           setMode("over");
@@ -603,9 +603,9 @@ export function App(props: { device: Device }) {
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = boardOpen || settingsOpen || prize !== null;
 
-  function beginRun(seed?: bigint, nextKind: RunKind = "practice", friend?: PracticeGhost, attempt?: PrizeTry) {
+  function beginRun(seed?: bigint, nextKind: RunKind = "practice", friend?: PracticeGhost, attempt?: PrizeRun) {
     if (!artReadyRef.current) {
-      // The first request wins: a stray key must not replace a prize try that was already started.
+      // The first request wins: a stray key must not replace a paid run that was already started.
       if (waitingRunRef.current) return;
       waitingRunRef.current = () => beginRunRef.current(seed, nextKind, friend, attempt);
       setWaiting(true);
@@ -638,7 +638,7 @@ export function App(props: { device: Device }) {
       current.sim.state.tick === 0 &&
       (wanted === undefined || current.seed === wanted);
     const run = attempt
-      ? startPrize(BigInt(attempt.seed), attempt.modifier, rulesOf(attempt), attempt.ranked?.objective ?? undefined)
+      ? startPrize(BigInt(attempt.seed), attempt.modifier, rulesOf(attempt))
       : reuse
         ? current
         : startPractice(bestRef.current, wanted);
@@ -681,7 +681,7 @@ export function App(props: { device: Device }) {
 
   /** Run again on the same kind of course. Too soon after the crash, a stray tap does nothing. */
   function restart() {
-    // Every prize try is started on chain, so none begins from a key or a tap.
+    // Every paid run is started on chain, so none begins from a key or a tap.
     if (kindRef.current === "prize") return;
     if (modeRef.current === "over" && Date.now() - overAtRef.current < RESTART_GUARD_MS) return;
     if (racingRef.current) beginRace();
@@ -707,13 +707,13 @@ export function App(props: { device: Device }) {
     setBoardOpen(true);
   }
 
-  /** From the leaderboard, which can also be open after a run: go by the start screen. */
-  function onRankedOpen() {
+  /** From the start screen, the card after a run or the leaderboard: go by the start screen. */
+  function openChallenge(id: string | null = null) {
     if (modeRef.current === "over") {
       kindRef.current = "prize";
       leavePrizeRun();
     }
-    setPrize({ kind: "ranked" });
+    setPrize(id ? { kind: "round", id } : { kind: "home" });
   }
 
   function onPrizeScreen(next: PrizeScreen) {
@@ -897,7 +897,6 @@ export function App(props: { device: Device }) {
       prize={kind === "prize" && attemptRef.current ? {
         title: attemptRef.current.title,
         toBeat: attemptRef.current.toBeat,
-        ranked: attemptRef.current.ranked !== undefined,
       } : null}
       showHint={playing && runRef.current !== null && runRef.current.jumpCount < 5 && tip === null}
       touch={touch}
@@ -945,15 +944,13 @@ export function App(props: { device: Device }) {
               onDaily={beginDaily}
               dailyFirst={DAILY_LAUNCH}
               dailyNumber={dailyNumber(dayOf(Date.now()))}
-              dailyBest={daily?.points ?? null}
               best={best}
               rival={rival ? { points: rival.points, distanceM: rival.distanceM } : null}
               onRace={beginRace}
               raceBroken={RACE_CODE !== null && rival === null}
               onSettings={() => setSettingsOpen(true)}
-              onBoard={() => openBoard("week")}
-              onRanked={HAS_PRIZES ? () => setPrize({ kind: "ranked" }) : undefined}
-              onPrizes={HAS_PRIZES ? () => setPrize({ kind: "list" }) : undefined}
+              onBoard={() => openBoard(HAS_PRIZES ? "daily" : "mine")}
+              onChallenge={HAS_PRIZES ? () => openChallenge() : undefined}
             />
           ) : null}
           {prize && (prize.kind !== "over" || mode !== "over" || cardReady) ? (
@@ -967,7 +964,7 @@ export function App(props: { device: Device }) {
                     setPrize(null);
                     beginRun(BigInt(attempt.seed), "prize", undefined, attempt);
                   }}
-                  onSettled={() => void device.storage.set(PRIZE_TRY_KEY, "")}
+                  onSettled={() => void device.storage.set(PRIZE_RUN_KEY, "")}
                   share={device.share.bind(device)}
                   openExternal={device.openExternal.bind(device)}
                   still={settings.reduceMotion}
@@ -980,7 +977,7 @@ export function App(props: { device: Device }) {
               onResume={resume}
               onSettings={() => setSettingsOpen(true)}
               touch={touch}
-              note={kind === "prize" ? t(attemptRef.current?.ranked ? "rankedPauseNote" : "prizePauseNote") : null}
+              note={kind === "prize" ? t("prizePauseNote") : null}
             />
           ) : null}
           {mode === "play" && countdown > 0 ? <Countdown value={countdown} /> : null}
@@ -1002,7 +999,7 @@ export function App(props: { device: Device }) {
                   ? { number: dailyNumber(daily.day), best: daily.points, tries: daily.tries, improved: dailyImproved }
                   : null
               }
-              onDaily={kind === "practice" ? beginDaily : undefined}
+              onChallenge={HAS_PRIZES && !racing ? () => openChallenge() : undefined}
               onPractice={kind === "daily" ? () => beginRun() : undefined}
               onShareDaily={() => void onShareDaily()}
               shareNote={shareNote}
@@ -1019,20 +1016,24 @@ export function App(props: { device: Device }) {
               week={snap?.week ?? 0}
               rows={weekBoard(runs, snap?.week ?? 0, lastRunAt)}
               live={
-                !HAS_PRIZES ? undefined : offline ? (
-                  <p className="prize-quiet prize-waiting">{t("prizeOffline")}</p>
-                ) : (
-                  <PrizeBoundary offline={false} inline>
-                    <Suspense fallback={<p className="prize-quiet prize-waiting">{t("prizeLoading")}</p>}>
-                      <LiveBoard
-                        onPlay={() => {
-                          setBoardOpen(false);
-                          onRankedOpen();
-                        }}
-                      />
-                    </Suspense>
-                  </PrizeBoundary>
-                )
+                !HAS_PRIZES
+                  ? undefined
+                  : (of) =>
+                      offline ? (
+                        <p className="prize-quiet prize-waiting">{t("prizeOffline")}</p>
+                      ) : (
+                        <PrizeBoundary offline={false} inline>
+                          <Suspense fallback={<p className="prize-quiet prize-waiting">{t("prizeLoading")}</p>}>
+                            <LiveBoard
+                              kind={of}
+                              onOpen={(id) => {
+                                setBoardOpen(false);
+                                openChallenge(id);
+                              }}
+                            />
+                          </Suspense>
+                        </PrizeBoundary>
+                      )
               }
               onClose={() => setBoardOpen(false)}
             />

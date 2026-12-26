@@ -5,13 +5,13 @@ CLAY Hackathon III, track "Build a mini-game featuring Lofi". Form: https://hack
 | Field | Required | Value |
 | --- | --- | --- |
 | Project title | yes | Lofi's Climb |
-| Description | yes | A free endless runner starring Lofi the Yeti. Jump snowballs, duck owls and chase near misses. Every run is deterministic, so Sui can replay it from its inputs and remove a false score. Climb the weekly ranked board, or set a challenge with a testnet prize locked in a Move contract: entry is free and the contract pays the winners. Practice plays offline with no wallet. |
+| Description | yes | An endless runner starring Lofi the Yeti. Jump snowballs, duck owls and chase near misses. Every run is deterministic, so Sui can replay it from its inputs and remove a false score. Play the free trial with no wallet, even offline. Or join the daily or weekly challenge for a small testnet entry fee: a Move contract holds the fees, pays the best half of the players (up to five), and refunds everyone when too few join. |
 | Project logo (1:1, JPG or PNG) | yes | `apps/game/public/logo-1024.png` |
 | Public GitHub repository | yes | https://github.com/Tissuesurgeon/LOFI_CLIMB (public) |
 | Demo video, 3 to 5 min | yes | record [demo-script.md](demo-script.md), upload to YouTube |
 | Website | optional | https://energized-whale-634.convex.site |
 | Additional documentation | optional | the README and this `docs/` folder |
-| Package ID | optional | `0xca285d1a854fc75636ed05ff99e2f6143c9bdb8f213510ba339d55575fe1fb2e` (Sui testnet) |
+| Package ID | optional | `0x1b7a6adefaaadb5e3deff3514f06f312eea9eb47ce76460008ffc46e9d1147e3` (Sui testnet) |
 
 Before submitting:
 

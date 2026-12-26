@@ -1,45 +1,33 @@
 /**
- * Everything about prize challenges and ranked runs that needs a wallet or the
- * server. Loaded only when a player opens it, so practice stays small and works offline.
+ * Everything about challenge mode that needs a wallet or the server. Loaded only
+ * when a player opens it, so the free trial stays small and works offline.
  */
 import { api } from "@lofi/server/api";
-import {
-  cancelChallenge,
-  createChallenge,
-  RANKED_LIMITS,
-  startRanked,
-  startTry,
-  submitRun,
-  submitTry,
-  type ChainEvent,
-  type NewChallenge,
-} from "@lofi/sdk";
-import { fromHex, weekOf } from "@lofi/sim";
+import { joinRound, startRun, submitRun, type ChainEvent } from "@lofi/sdk";
+import { fromHex } from "@lofi/sim";
 import type { Transaction } from "@mysten/sui/transactions";
 import { useDAppKit, useWalletConnection } from "@mysten/dapp-kit-react";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Device } from "../device/types.js";
 import { t } from "../i18n/index.js";
-import { ChallengeView } from "../screens/ChallengeView.js";
-import { Challenges, type ListTab } from "../screens/Challenges.js";
-import { CreateChallenge } from "../screens/CreateChallenge.js";
 import { PrizeOver, type SavedPlace } from "../screens/PrizeOver.js";
-import { RankedView } from "../screens/RankedView.js";
+import { Rounds, roundTitle } from "../screens/Rounds.js";
+import { RoundView } from "../screens/RoundView.js";
 import { WalletChoices } from "../screens/WalletChoices.js";
 import { Server } from "./convex.js";
-import { metObjective, rankedTry, sendProblem, type PrizeTry, type SendProblem } from "./prizeRun.js";
-import { readWeek, sendPrize } from "./send.js";
+import { sendProblem, type PrizeRun, type SendProblem } from "./prizeRun.js";
+import { sendPrize } from "./send.js";
 
-export type PrizeScreen = { kind: "ranked" } | { kind: "list" } | { kind: "create" } | { kind: "challenge"; id: string } | { kind: "over"; attempt: PrizeTry };
+export type PrizeScreen = { kind: "home" } | { kind: "round"; id: string } | { kind: "over"; attempt: PrizeRun };
 
 export interface PrizeLayerProps {
   screen: PrizeScreen;
   onScreen: (screen: PrizeScreen) => void;
   onClose: () => void;
-  /** The try has started on chain: play it now. */
-  onStart: (attempt: PrizeTry) => void;
-  /** The finished try is saved, or can no longer be. */
+  /** The run has started on chain: play it now. */
+  onStart: (attempt: PrizeRun) => void;
+  /** The finished run is saved, or can no longer be. */
   onSettled: () => void;
   share: Device["share"];
   openExternal: Device["openExternal"];
@@ -58,10 +46,12 @@ const PROBLEM: Record<SendProblem, Parameters<typeof t>[0]> = {
   rejected: "prizeErrRejected",
   funds: "prizeErrFunds",
   over: "prizeErrOver",
-  tries: "prizeNoTries",
+  closed: "roundJoinClosed",
+  joined: "roundJoinedAlready",
+  runs: "roundNoRuns",
   barred: "prizeBarred",
   late: "prizeSaveLate",
-  own: "prizeOwn",
+  paused: "roundPaused",
   failed: "prizeErrFailed",
 };
 
@@ -72,13 +62,12 @@ function Layer(props: PrizeLayerProps) {
   const kit = useDAppKit();
   const connection = useWalletConnection();
   const me = connection.isConnected ? connection.account.address : null;
-  const config = useQuery(api.challenges.config);
+  const config = useQuery(api.rounds.config);
   const refresh = useAction(api.indexer.refresh);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<SendProblem | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedPlace | null>(null);
-  const [tab, setTab] = useState<ListTab>("open");
   const [now, setNow] = useState(() => Date.now());
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -89,7 +78,7 @@ function Layer(props: PrizeLayerProps) {
   useEffect(() => {
     setProblem(null);
     setNote(null);
-  }, [screen.kind]);
+  }, [screen]);
   useEffect(() => {
     const opener = document.activeElement;
     closeRef.current?.focus({ preventScroll: true });
@@ -98,19 +87,11 @@ function Layer(props: PrizeLayerProps) {
     };
   }, []);
 
-  const openId = screen.kind === "challenge" ? screen.id : screen.kind === "over" ? screen.attempt.challenge || null : null;
-  const rows = useQuery(api.challenges.list, screen.kind === "list" ? { tab } : "skip");
-  const detail = useQuery(api.challenges.get, openId ? { id: openId, ...(me ? { player: me } : {}) } : "skip");
-
-  const overRanked = screen.kind === "over" ? screen.attempt.ranked : undefined;
-  const week = overRanked?.week ?? weekOf(now);
-  const ranked = useQuery(
-    api.ranked.board,
-    screen.kind === "ranked" || overRanked ? { week, ...(me ? { player: me } : {}) } : "skip",
-  );
-
-  const finished = screen.kind === "over" ? screen.attempt : null;
-  const bonus = useMemo(() => (finished && metObjective(finished) ? RANKED_LIMITS.objectiveBonus : 0), [finished]);
+  const player = me ? { player: me } : {};
+  const openId = screen.kind === "round" ? screen.id : screen.kind === "over" ? screen.attempt.round : null;
+  const rounds = useQuery(api.rounds.now, screen.kind === "home" ? player : "skip");
+  const detail = useQuery(api.rounds.get, openId ? { id: openId, ...player } : "skip");
+  const past = useQuery(api.rounds.past, screen.kind === "round" && detail ? { kind: detail.kind, ...player } : "skip");
 
   /** Asks the wallet. Returns the events, or null after showing what went wrong. */
   async function send(tx: Transaction): Promise<ChainEvent[] | null> {
@@ -128,22 +109,17 @@ function Layer(props: PrizeLayerProps) {
     }
   }
 
-  async function create(next: NewChallenge) {
-    if (!config) return;
-    const events = await send(createChallenge(config, next));
-    const made = events?.find((e) => e.kind === "created");
-    if (made) props.onScreen({ kind: "challenge", id: made.challenge });
-  }
-
-  async function play() {
+  /** Pays the entry fee first when the player is new to the round. One approval either way. */
+  async function play(join: boolean) {
     if (!config || !detail || !me) return;
-    const events = await send(startTry(config, detail.id));
+    const tx = join ? joinRound(config, detail.id, BigInt(detail.feeMist)) : startRun(config, detail.id);
+    const events = await send(tx);
     const started = events?.find((e) => e.kind === "started");
     if (!started) return;
     props.onStart({
-      challenge: detail.id,
-      title: detail.title || t("prizeUntitled"),
-      tryId: started.tryId,
+      round: detail.id,
+      title: roundTitle(detail.kind),
+      attemptId: started.attemptId,
       player: me,
       seed: started.seed,
       modifier: detail.modifier,
@@ -154,44 +130,13 @@ function Layer(props: PrizeLayerProps) {
     });
   }
 
-  async function playRanked() {
-    if (!config) return;
-    const events = await send(startRanked(config));
-    const started = events?.find((e) => e.kind === "rankedStarted");
-    if (!started) return;
-    // The week's first run draws the rules, so they come with it.
-    let objective = events?.find((e) => e.kind === "week")?.objective;
-    if (objective === undefined && started.week === week) objective = ranked?.rules?.objective;
-    if (objective === undefined) {
-      const read = await readWeek(config).catch(() => null);
-      if (read?.week === started.week) objective = read.objective;
-    }
-    // A wrong guess would make an honest run a false claim, so an unknown objective stays unknown.
-    const toBeat = started.week === week ? (ranked?.rows[0]?.score ?? null) : null;
-    props.onStart(rankedTry(started, objective ?? null, t("rankedTitle"), toBeat, Date.now()));
-  }
-
-  async function saveRanked(attempt: PrizeTry) {
+  async function save(attempt: PrizeRun) {
     const run = attempt.run;
     if (!config || !run) return;
-    const before = ranked?.mine?.score ?? -1;
-    const objectiveMet = metObjective(attempt);
-    const claim = { run: attempt.tryId, log: fromHex(run.logHex), points: run.points, ticks: run.ticks, objectiveMet };
-    const events = await send(submitRun(config, claim));
-    const done = events?.find((e) => e.kind === "rankedSaved");
-    if (!done) return;
-    setSaved({ rank: done.rank, better: done.score > before, uncounted: !done.credited });
-    props.onSettled();
-  }
-
-  async function save(attempt: PrizeTry) {
-    const run = attempt.run;
-    if (!config || !run) return;
-    if (attempt.ranked) return saveRanked(attempt);
     const before = detail?.rows.find((row) => row.player === attempt.player)?.points ?? -1;
-    const claim = { challenge: attempt.challenge, tryId: attempt.tryId, log: fromHex(run.logHex), points: run.points, ticks: run.ticks };
-    const events = await send(submitTry(config, claim));
-    const done = events?.find((e) => e.kind === "submitted");
+    const claim = { round: attempt.round, attemptId: attempt.attemptId, log: fromHex(run.logHex), points: run.points, ticks: run.ticks };
+    const events = await send(submitRun(config, claim));
+    const done = events?.find((e) => e.kind === "saved");
     if (!done) return;
     setSaved({ rank: done.rank, better: run.points > before });
     props.onSettled();
@@ -200,11 +145,11 @@ function Layer(props: PrizeLayerProps) {
   async function share() {
     if (!detail) return;
     const url = `${window.location.origin}/?challenge=${detail.id}`;
-    const result = await props.share({ title: detail.title || t("prizeTitle"), text: t("prizeBody"), url });
+    const result = await props.share({ title: roundTitle(detail.kind), text: t("prizeBody"), url });
     setNote(result === "copied" ? t("copied") : result === "failed" ? t("shareFailed") : null);
   }
 
-  const connect = <ConnectHere />;
+  const connect = <ConnectHere label={t(screen.kind === "over" ? "prizeConnectSave" : "prizeConnect")} />;
   const trouble = problem ? (
     <div className="prize-error" role="alert">
       <p>{t(PROBLEM[problem])}</p>
@@ -217,12 +162,11 @@ function Layer(props: PrizeLayerProps) {
   ) : null;
 
   if (screen.kind === "over") {
-    const back: PrizeScreen = overRanked ? { kind: "ranked" } : { kind: "challenge", id: screen.attempt.challenge };
+    const back: PrizeScreen = { kind: "round", id: screen.attempt.round };
     return (
       <>
         <PrizeOver
           attempt={screen.attempt}
-          bonus={bonus}
           me={me}
           now={now}
           busy={busy || !config}
@@ -245,8 +189,7 @@ function Layer(props: PrizeLayerProps) {
     );
   }
 
-  const title =
-    screen.kind === "ranked" ? t("rankedTitle") : screen.kind === "list" ? t("prizeTitle") : screen.kind === "create" ? t("prizeCreate") : detail?.title || t("prizeUntitled");
+  const title = screen.kind === "home" ? t("prizeTitle") : detail ? roundTitle(detail.kind) : t("prizeTitle");
   return (
     <div className="board-overlay">
       <div className="board-evening" aria-hidden="true" />
@@ -254,10 +197,10 @@ function Layer(props: PrizeLayerProps) {
         <header className="board-head">
           <div>
             <h2>{title}</h2>
-            {screen.kind === "list" || screen.kind === "ranked" ? (
-              <p className="prize-quiet">{t(screen.kind === "list" ? "prizeBody" : "rankedBody")}</p>
+            {screen.kind === "home" ? (
+              <p className="prize-quiet">{t("prizeBody")}</p>
             ) : (
-              <button type="button" className="prize-back" onClick={() => props.onScreen({ kind: "list" })}>
+              <button type="button" className="prize-back" onClick={() => props.onScreen({ kind: "home" })}>
                 ‹ {t("prizeBack")}
               </button>
             )}
@@ -268,44 +211,27 @@ function Layer(props: PrizeLayerProps) {
             </svg>
           </button>
         </header>
-        {screen.kind === "ranked" ? (
-          <>
-            <RankedView board={ranked} me={me} now={now} busy={busy || !config} onPlay={() => void playRanked()} connect={connect} />
-            {me ? <BoardName key={me} address={me} /> : null}
-          </>
-        ) : null}
-        {screen.kind === "list" ? (
-          <>
-            <Challenges
-              tab={tab}
-              onTab={setTab}
-              rows={rows}
-              now={now}
-              onOpen={(id) => props.onScreen({ kind: "challenge", id })}
-              onCreate={() => props.onScreen({ kind: "create" })}
-            />
-            {me ? <BoardName key={me} address={me} /> : null}
-          </>
-        ) : null}
-        {screen.kind === "create" ? (
-          <CreateChallenge me={me} busy={busy || !config} connect={connect} onSend={(next) => void create(next)} />
-        ) : null}
-        {screen.kind === "challenge" ? (
-          detail ? (
-            <ChallengeView
-              c={detail}
-              me={me}
-              now={now}
-              busy={busy || !config}
-              onPlay={() => void play()}
-              onShare={() => void share()}
-              onCancel={() => config && void send(cancelChallenge(config, detail.id))}
-              connect={connect}
-            />
-          ) : (
-            <p className="prize-quiet prize-waiting">{detail === null ? t("prizeMissing") : t("prizeLoading")}</p>
-          )
-        ) : null}
+        {screen.kind === "home" ? (
+          <Rounds rounds={rounds} now={now} onOpen={(id) => props.onScreen({ kind: "round", id })} />
+        ) : detail ? (
+          <RoundView
+            key={detail.id}
+            r={detail}
+            past={past}
+            testFee={config?.testPrice ?? true}
+            me={me}
+            now={now}
+            busy={busy || !config}
+            onJoin={() => void play(true)}
+            onPlay={() => void play(false)}
+            onOpen={(id) => props.onScreen({ kind: "round", id })}
+            onShare={() => void share()}
+            connect={connect}
+          />
+        ) : (
+          <p className="prize-quiet prize-waiting">{t(detail === null ? "prizeMissing" : "prizeLoading")}</p>
+        )}
+        {me ? <BoardName key={me} address={me} /> : null}
         {trouble}
         {note ? (
           <p className="prize-quiet" role="status">
@@ -318,7 +244,7 @@ function Layer(props: PrizeLayerProps) {
 }
 
 /** A connect button that opens the wallet list in place, since the panel covers the one in the corner. */
-function ConnectHere(): ReactNode {
+function ConnectHere(props: { label: string }): ReactNode {
   const [open, setOpen] = useState(false);
   return open ? (
     <div className="prize-connect">
@@ -326,7 +252,7 @@ function ConnectHere(): ReactNode {
     </div>
   ) : (
     <button type="button" className="primary-btn" onClick={() => setOpen(true)}>
-      {t("prizeConnect")}
+      {props.label}
     </button>
   );
 }
